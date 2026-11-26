@@ -426,9 +426,9 @@ describe('useBoardManager — 快照變更', () => {
         const inbox = result.current.boards.find(b => b.isInbox)
         const cards = Object.values(storeOf(inbox)).filter(r => r.typeName === 'shape' && r.type === 'card')
         expect(cards).toHaveLength(1)
-        expect((cards[0].props as { text?: string }).text).toBe('待辦一則')
+        expect((cards[0].props as { text?: string }).text).toBe('<p>待辦一則</p>')
         expect(mocks.saveBoard).toHaveBeenCalledWith(expect.objectContaining({ id: 'inbox' }))
-        expect(cap.calls[0]).toMatchObject({ text: '待辦一則' })
+        expect(cap.calls[0]).toMatchObject({ text: '<p>待辦一則</p>' })
 
         cap.off()
     })

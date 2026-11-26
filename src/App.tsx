@@ -60,7 +60,7 @@ export default function App() {
         handleRestore, handleSaveJournal, handleCreateJournalBoard,
         handleMoveCardsToBoard, handleCreateBoard,
         handleToggleCollapse, handleGoToInbox, handleReorderBoards,
-        handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard,
+        handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
         handleRewriteTag, handleEditTodo,
@@ -161,7 +161,10 @@ export default function App() {
     })
 
     // Claude Code（MCP）：寫入一樣走既有 handler，主視窗仍是唯一寫入者（ADR 0010）
-    useMcpBridge(boards, loading, { onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo })
+    useMcpBridge(boards, loading, {
+        onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
+        onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
+    })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。
     const commands = useMemo(() => buildCommands({

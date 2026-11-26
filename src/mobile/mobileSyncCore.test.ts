@@ -85,7 +85,7 @@ describe('flushOutboxCore — 正常路徑', () => {
 
         const pushed = bodyOf(calls[1].init)
         expect(pushed.id).toBe(INBOX_BOARD_ID)
-        expect(getCardShapes(pushed.snapshot).map(s => s.props?.text)).toEqual(['第一則', '第二則'])
+        expect(getCardShapes(pushed.snapshot).map(s => s.props?.text)).toEqual(['<p>第一則</p>', '<p>第二則</p>'])
     })
 
     // 整板 last-write-wins：必須拿雲端最新的來追加，
@@ -112,7 +112,7 @@ describe('flushOutboxCore — 正常路徑', () => {
         await flushOutboxCore()
 
         const pushed = bodyOf(calls[1].init)
-        expect(getCardShapes(pushed.snapshot).map(s => s.props?.text)).toEqual(['桌機記的', '手機記的'])
+        expect(getCardShapes(pushed.snapshot).map(s => s.props?.text)).toEqual(['桌機記的', '<p>手機記的</p>'])
     })
 
     it('雲端還沒有收件匣時就地建一塊（id 與桌機同一個常數）', async () => {

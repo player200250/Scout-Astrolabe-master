@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -103,5 +103,91 @@ describe('listTodos', () => {
 
     it('帶回寫入需要的 id', () => {
         expect(listTodos(boards, 'overdue', today).items[0]).toMatchObject({ boardId: 'b1', cardId: 'shape:t', todoId: 'a', isOverdue: true })
+    })
+})
+
+describe('新工具的參數檢查（read_card／trash_card／write_journal）', () => {
+    it('合格的參數', () => {
+        expect(parseMcpArgs('read_card', { boardId: 'b1', cardId: 'shape:x' })).toEqual({ tool: 'read_card', boardId: 'b1', cardId: 'shape:x' })
+        expect(parseMcpArgs('trash_card', { boardId: 'b1', cardId: 'shape:x' })).toEqual({ tool: 'trash_card', boardId: 'b1', cardId: 'shape:x' })
+        expect(parseMcpArgs('write_journal', { date: '2026-11-26', text: '今天' })).toEqual({ tool: 'write_journal', date: '2026-11-26', text: '今天', mode: null })
+        expect(parseMcpArgs('write_journal', { date: '2026-11-26', text: '今天', mode: 'append' })).toMatchObject({ mode: 'append' })
+    })
+
+    it('不合格的參數', () => {
+        expect(typeof parseMcpArgs('trash_card', { boardId: 'b1' })).toBe('string')
+        expect(typeof parseMcpArgs('write_journal', { date: '2026-02-30', text: '今天' })).toBe('string')
+        expect(typeof parseMcpArgs('write_journal', { date: '11/26', text: '今天' })).toBe('string')
+        expect(typeof parseMcpArgs('write_journal', { date: '2026-11-26', text: '' })).toBe('string')
+        expect(typeof parseMcpArgs('write_journal', { date: '2026-11-26', text: '今天', mode: 'overwrite' })).toBe('string')
+    })
+})
+
+describe('htmlToPlainLines', () => {
+    it('段落與 <br> 變換行、解碼 entity', () => {
+        expect(htmlToPlainLines('<p>第一段</p><p>a &amp; <strong>b</strong></p><p>x<br>y</p>')).toBe('第一段\na & b\nx\ny')
+    })
+    it('便利貼的純文字換行保留', () => {
+        expect(htmlToPlainLines('一\n二')).toBe('一\n二')
+    })
+})
+
+describe('readCard', () => {
+    const long = '<p>' + '字'.repeat(3000) + '</p><p>結尾</p>'
+    const bs = [...boards, board('b2', '長文', {
+        'shape:long': { type: 'text', text: long, tags: ['長'] },
+    })]
+
+    it('全文不截斷（read_board 會截在 2000 字）、保留換行', () => {
+        const r = readCard(bs, 'b2', 'shape:long')
+        expect(r.ok).toBe(true)
+        const text = (r as { data: { text: string } }).data.text
+        expect(text.endsWith('\n結尾')).toBe(true)
+        expect(text.length).toBe(3003)
+    })
+
+    it('待辦卡附項目', () => {
+        const r = readCard(bs, 'b1', 'shape:t') as { ok: true; data: { todos: unknown[] } }
+        expect(r.data.todos).toHaveLength(4)
+    })
+
+    it('卡片或白板不在、白板在垃圾桶都回錯誤', () => {
+        expect(readCard(bs, 'b1', 'shape:nope').ok).toBe(false)
+        expect(readCard(bs, 'nope', 'shape:x').ok).toBe(false)
+        expect(readCard(bs, 'old', 'shape:z').ok).toBe(false)
+    })
+})
+
+describe('checkTrashTarget', () => {
+    it('存在的卡可以丟；不在或板在垃圾桶不行', () => {
+        expect(checkTrashTarget(boards, 'b1', 'shape:x')).toBeNull()
+        expect(checkTrashTarget(boards, 'b1', 'shape:nope')).toMatch(/沒有卡片/)
+        expect(checkTrashTarget(boards, 'old', 'shape:z')).toMatch(/找不到白板/)
+    })
+})
+
+describe('planJournalWrite', () => {
+    const withJournal = [...boards, board('j', '📔 日誌', {
+        'shape:jd': { type: 'journal', journalDate: '2026-11-25', text: '<p>原本的</p>' },
+    }, { isJournal: true })]
+
+    it('沒有日誌板回錯誤', () => {
+        expect(planJournalWrite(boards, '2026-11-26', '今天', null).ok).toBe(false)
+    })
+
+    it('那天沒日記：新建，多行轉成段落', () => {
+        expect(planJournalWrite(withJournal, '2026-11-26', '第一行\r\n第二行', null))
+            .toEqual({ ok: true, boardId: 'j', shapeId: null, html: '<p>第一行</p><p>第二行</p>' })
+    })
+
+    it('那天已有日記又沒給 mode：拒絕，並告訴 Claude 怎麼讀', () => {
+        const r = planJournalWrite(withJournal, '2026-11-25', '補寫', null)
+        expect(r.ok).toBe(false)
+        expect((r as { error: string }).error).toMatch(/shape:jd/)
+    })
+
+    it('replace 整篇換掉、append 接在後面', () => {
+        expect(planJournalWrite(withJournal, '2026-11-25', '新的', 'replace')).toMatchObject({ shapeId: 'shape:jd', html: '<p>新的</p>' })
+        expect(planJournalWrite(withJournal, '2026-11-25', '補寫', 'append')).toMatchObject({ shapeId: 'shape:jd', html: '<p>原本的</p><p>補寫</p>' })
     })
 })

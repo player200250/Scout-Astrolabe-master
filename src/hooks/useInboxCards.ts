@@ -101,7 +101,9 @@ export function useInboxCards(state: InboxCardsSharedState) {
         saveBoard(updated)
         setBoards(prev => prev.map(b => b.id === inboxBoard.id ? updated : b))
 
-        emitAppEvent('quick-capture-card', { text, x: slotX, y: slotY, shapeId: newShapeId })
+        // 事件帶存檔裡的那份文字（已轉成 HTML），editor 端建的卡才會跟 snapshot 一致
+        const savedText = String(getSnapshotStore(snapshot)[newShapeId]?.props?.text ?? text)
+        emitAppEvent('quick-capture-card', { text: savedText, x: slotX, y: slotY, shapeId: newShapeId })
         return newShapeId
     }, [boards, setBoards])
 

@@ -8,8 +8,8 @@
 import { timingSafeEqual } from 'crypto';
 
 /** 與 src/utils/mcpTools.ts 的 MCP_TOOL_NAMES 一致 */
-export const MCP_READ_TOOLS = ['list_boards', 'read_board', 'search_cards', 'list_todos'];
-export const MCP_WRITE_TOOLS = ['add_to_inbox', 'set_todo_checked', 'set_todo_due'];
+export const MCP_READ_TOOLS = ['list_boards', 'read_board', 'search_cards', 'list_todos', 'read_card'];
+export const MCP_WRITE_TOOLS = ['add_to_inbox', 'set_todo_checked', 'set_todo_due', 'write_journal', 'trash_card'];
 export const MCP_BODY_MAX = 64 * 1024;
 export const MCP_ENDPOINT_FILE = 'mcp-endpoint.json';
 export const MCP_LOG_FILE = 'mcp-log.jsonl';
@@ -48,7 +48,7 @@ export function parseMcpCall(body) {
  */
 export function mcpLogEntry(at, tool, args, result) {
   const entry = { at: new Date(at).toISOString(), tool, ok: !!result?.ok };
-  for (const key of ['boardId', 'cardId', 'todoId', 'checked', 'dueDate']) {
+  for (const key of ['boardId', 'cardId', 'todoId', 'checked', 'dueDate', 'date', 'mode']) {
     if (args[key] !== undefined) entry[key] = args[key];
   }
   if (typeof args.text === 'string') entry.textLength = args.text.length;

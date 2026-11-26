@@ -12,10 +12,14 @@ import { getCardShapes } from './snapshot'
 import { buildCardSearchText, buildSearchIndex, searchFromIndex } from './searchIndex'
 import type { SnapshotTodo } from './snapshot'
 import { isOverdue, isOpenDueToday } from './dueStatus'
+import { findJournalCard } from './journalCards'
+import { plainTextToHtml } from './snapshotPatch'
 
 export const MCP_TOOL_NAMES = [
     'list_boards', 'read_board', 'search_cards', 'list_todos',
+    'read_card',
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
+    'write_journal', 'trash_card',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -34,6 +38,10 @@ export const MCP_QUERY_MAX = 200
 /** read_board 每張卡的文字上限：整塊板一次回給 Claude，太長會吃光對話空間 */
 export const MCP_CARD_TEXT_MAX = 2000
 export const MCP_TODO_LIMIT = 200
+/** read_card 的全文上限：一張卡正常不會到這麼長，只是防萬一 */
+export const MCP_READ_CARD_MAX = 20000
+
+export type JournalWriteMode = 'replace' | 'append'
 
 export type TodoFilter = 'overdue' | 'today' | 'open' | 'all'
 
@@ -45,6 +53,9 @@ export type McpArgs =
     | { tool: 'add_to_inbox'; text: string }
     | { tool: 'set_todo_checked'; boardId: string; cardId: string; todoId: string; checked: boolean }
     | { tool: 'set_todo_due'; boardId: string; cardId: string; todoId: string; dueDate: string | null }
+    | { tool: 'read_card'; boardId: string; cardId: string }
+    | { tool: 'trash_card'; boardId: string; cardId: string }
+    | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -89,9 +100,29 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
             if (dueDate !== null && !(typeof dueDate === 'string' && DATE_PATTERN.test(dueDate))) return 'dueDate 要是 YYYY-MM-DD 或 null'
             return { tool, boardId, cardId, todoId, dueDate }
         }
+        case 'read_card':
+        case 'trash_card': {
+            const boardId = str(a.boardId), cardId = str(a.cardId)
+            return boardId && cardId ? { tool, boardId, cardId } : '缺少 boardId／cardId'
+        }
+        case 'write_journal': {
+            const date = a.date
+            if (!(typeof date === 'string' && DATE_PATTERN.test(date) && isRealDate(date))) return 'date 要是 YYYY-MM-DD'
+            const text = str(a.text, MCP_TEXT_MAX)
+            if (!text) return `text 要是 1–${MCP_TEXT_MAX} 字`
+            const mode = a.mode ?? null
+            if (mode !== null && mode !== 'replace' && mode !== 'append') return 'mode 只能是 replace 或 append'
+            return { tool, date, text, mode }
+        }
         default:
             return `沒有這個工具：${tool}`
     }
+}
+
+/** 2026-02-30 這種格式對、日期不存在的擋掉 */
+function isRealDate(s: string): boolean {
+    const d = new Date(`${s}T00:00:00Z`)
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
 }
 
 function clip(s: string, max: number): string {
@@ -172,4 +203,87 @@ export function listTodos(boards: BoardRecord[], filter: TodoFilter, today: stri
     // 有到期日的在前、依日期；沒到期日的排最後
     items.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
     return { total: items.length, items: items.slice(0, MCP_TODO_LIMIT) }
+}
+
+/**
+ * HTML 轉純文字，**保留換行**（區塊結尾、`<br>` 換成 \n）。
+ * stripHtml 會把換行收成空白，拿來給 Claude 讀全文就分不出段落。需要 DOM（同 stripHtml）。
+ */
+export function htmlToPlainLines(html: string): string {
+    if (!html) return ''
+    const marked = html
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|h[1-6]|tr|blockquote|pre)>/gi, '$&\n')
+    const text = new DOMParser().parseFromString(marked, 'text/html').body.textContent ?? ''
+    return text
+        .split('\n')
+        .map(line => line.replace(/[ \t\u00a0]+/g, ' ').trim())
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+}
+
+const isoOrNull = (v: unknown) => typeof v === 'number' ? new Date(v).toISOString() : null
+
+/** 讀一張卡的全文（read_board／search_cards 都會截斷） */
+export function readCard(boards: BoardRecord[], boardId: string, cardId: string): McpResult {
+    const board = live(boards).find(b => b.id === boardId)
+    if (!board) return { ok: false, error: `找不到白板 ${boardId}（可能在垃圾桶）` }
+    const shape = getCardShapes(board.snapshot).find(s => s.id === cardId)
+    if (!shape) return { ok: false, error: `白板「${board.name}」上沒有卡片 ${cardId}` }
+    const p = shape.props
+    const type = p.type ?? 'text'
+    const extra: Record<string, unknown> = {}
+    if (type === 'todo') extra.todos = todosOf(p.todos)
+    if (type === 'link') { extra.url = p.url ?? ''; extra.title = htmlToPlainLines(String(p.title ?? '')) }
+    if (type === 'table') {
+        const rows = (p.tableData as { cells?: { content?: string }[] }[] | undefined) ?? []
+        extra.rows = rows.map(r => (r.cells ?? []).map(c => htmlToPlainLines(c.content ?? '')))
+    }
+    return {
+        ok: true,
+        data: {
+            boardId: board.id, boardName: board.name, cardId: shape.id, type,
+            text: clip(htmlToPlainLines(String(p.text ?? '')), MCP_READ_CARD_MAX),
+            ...extra,
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            journalDate: p.journalDate ?? null,
+            cardStatus: p.cardStatus ?? 'none',
+            priority: p.priority ?? 'none',
+            createdAt: isoOrNull(shape.meta?.createdAt),
+            updatedAt: isoOrNull(shape.meta?.updatedAt),
+        },
+    }
+}
+
+/** trash_card 前的檢查：卡片在不在、是不是活著的白板；可以丟回 null */
+export function checkTrashTarget(boards: BoardRecord[], boardId: string, cardId: string): string | null {
+    const board = live(boards).find(b => b.id === boardId)
+    if (!board) return `找不到白板 ${boardId}（可能在垃圾桶）`
+    if (!getCardShapes(board.snapshot).some(s => s.id === cardId)) return `白板「${board.name}」上沒有卡片 ${cardId}`
+    return null
+}
+
+export type JournalWritePlan =
+    | { ok: true; boardId: string; shapeId: string | null; html: string }
+    | { ok: false; error: string }
+
+/**
+ * write_journal 要寫什麼、寫到哪。那天已經有日記時一定要指定 mode，
+ * 免得 Claude 補寫時一不小心把使用者自己寫的整篇蓋掉。
+ */
+export function planJournalWrite(boards: BoardRecord[], date: string, text: string, mode: JournalWriteMode | null): JournalWritePlan {
+    const all = live(boards)
+    const journalBoard = all.find(b => b.isJournal)
+    if (!journalBoard) return { ok: false, error: '沒有日誌白板（請使用者先在復盤中心建立）' }
+    const html = plainTextToHtml(text.replace(/\r\n?/g, '\n'))
+    const existing = findJournalCard(all, date)
+    if (!existing) return { ok: true, boardId: journalBoard.id, shapeId: null, html }
+    if (!mode) {
+        return { ok: false, error: `${date} 已經有日記（${htmlToPlainLines(existing.text).length} 字）。要整篇換掉給 mode: "replace"，接在後面給 mode: "append"；不確定就先用 read_card 讀（boardId ${existing.boardId}、cardId ${existing.shapeId}）` }
+    }
+    return {
+        ok: true, boardId: existing.boardId, shapeId: existing.shapeId,
+        html: mode === 'append' ? existing.text + html : html,
+    }
 }

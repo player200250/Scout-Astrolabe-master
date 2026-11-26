@@ -253,37 +253,45 @@ export function useBoardManager() {
     }, [boards, activeBoardId, refreshTrashCount])
 
     /**
-     * 從收件匣把單張卡片丟進垃圾桶（Inbox Triage 用）。跨 inbox snapshot 與 deletedCards 兩個領域，
-     * 故與其他跨領域 handler 一樣留在合成層。
+     * 把某塊白板上的單張卡片丟進垃圾桶（Inbox Triage、MCP 的 trash_card 用）。跨 snapshot 與
+     * deletedCards 兩個領域，故與其他跨領域 handler 一樣留在合成層。
      * 走與編輯器內刪卡相同的順序：先存檔進垃圾桶 → 再從 snapshot 與 editor 移除。
+     * 回傳有沒有丟成功（白板或卡片不在＝false）。
      */
-    const handleTrashInboxCard = useCallback(async (shapeId: string) => {
-        const inboxBoard = boards.find(b => b.isInbox)
-        if (!inboxBoard?.snapshot) return
-        const store = getSnapshotStore(inboxBoard.snapshot)
+    const handleTrashCard = useCallback(async (boardId: string, shapeId: string): Promise<boolean> => {
+        const sourceBoard = boards.find(b => b.id === boardId && !b.deletedAt)
+        if (!sourceBoard?.snapshot) return false
+        const store = getSnapshotStore(sourceBoard.snapshot)
         const shape = store[shapeId]
-        if (!shape) return
+        if (!shape) return false
 
         // 先登記，Ctrl+Z 把 shape 加回 editor 時才會連帶撤銷這筆垃圾桶記錄
         recentlyTrashedShapeIds.current.add(shapeId)
         await saveCardToTrash(
-            shapeId, structuredClone(shape), inboxBoard.id, inboxBoard.name,
+            shapeId, structuredClone(shape), sourceBoard.id, sourceBoard.name,
             String(shape.props?.type ?? 'text'), getCardPreview(shape),
         )
 
         const newStore = { ...store }
         delete newStore[shapeId]
         const updated: BoardRecord = {
-            ...inboxBoard,
-            snapshot: withUpdatedStore(inboxBoard.snapshot, newStore),
+            ...sourceBoard,
+            snapshot: withUpdatedStore(sourceBoard.snapshot, newStore),
             updatedAt: Date.now(),
         }
         await saveBoard(updated)
-        setBoards(prev => prev.map(b => b.id === inboxBoard.id ? updated : b))
+        setBoards(prev => prev.map(b => b.id === sourceBoard.id ? updated : b))
 
+        // 只有正開著的那塊板 editor 裡有這張卡；別塊板收到也找不到這個 id，不會誤刪
         emitAppEvent('delete-shape-from-editor', { shapeId })
         await refreshTrashCount()
+        return true
     }, [boards, recentlyTrashedShapeIds, refreshTrashCount])
+
+    const handleTrashInboxCard = useCallback(async (shapeId: string) => {
+        const inbox = boards.find(b => b.isInbox)
+        if (inbox) await handleTrashCard(inbox.id, shapeId)
+    }, [boards, handleTrashCard])
 
     /**
      * 還原自動備份：清空 boards 表，灌入備份裡的那批。
@@ -363,6 +371,7 @@ export function useBoardManager() {
         handleAddCardToInbox, handleAddTodoToInbox,
         handleUpdateInboxCardProps,
         handleTrashInboxCard,
+        handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder,
         handleSetFolder,

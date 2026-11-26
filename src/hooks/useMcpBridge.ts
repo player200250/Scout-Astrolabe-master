@@ -9,7 +9,9 @@
 
 import { useEffect, useRef } from 'react'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos } from '../utils/mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite } from '../utils/mcpTools'
+import { findJournalCard } from '../utils/journalCards'
+import { emitAppEvent } from '../utils/appEvents'
 import type { McpRequest, McpResult } from '../utils/mcpTools'
 import type { TodoChange } from './useTodoEdits'
 import { getTodayStr } from '../utils/date'
@@ -18,6 +20,8 @@ import { onMcpRequest, sendMcpResponse, setMcpReady } from '../platform/mcpBridg
 export interface McpBridgeHandlers {
     onAddToInbox: (text: string) => string | null
     onEditTodo: (boardId: string, shapeId: string, todoId: string, change: TodoChange) => boolean
+    onSaveJournal: (boardId: string, dateStr: string, html: string, shapeId: string | null) => void
+    onTrashCard: (boardId: string, shapeId: string) => Promise<boolean>
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -60,6 +64,29 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                 case 'read_board': return readBoard(boards, args.boardId)
                 case 'search_cards': return { ok: true, data: searchCards(boards, args.query) }
                 case 'list_todos': return { ok: true, data: listTodos(boards, args.filter, getTodayStr()) }
+                case 'read_card': return readCard(boards, args.boardId, args.cardId)
+                case 'write_journal': {
+                    const plan = planJournalWrite(boards, args.date, args.text, args.mode)
+                    if (!plan.ok) return plan
+                    const settled = waitForBoards()
+                    h.onSaveJournal(plan.boardId, args.date, plan.html, plan.shapeId)
+                    await settled
+                    // 復盤中心若正開著這一天，叫它把新內容讀回來；不然使用者下一次打字會用舊內容蓋掉
+                    emitAppEvent('journal-written-externally', { dateKey: args.date })
+                    const card = findJournalCard(boardsRef.current, args.date)
+                    return { ok: true, data: { boardId: plan.boardId, cardId: card?.shapeId ?? null, created: plan.shapeId === null } }
+                }
+                case 'trash_card': {
+                    const problem = checkTrashTarget(boards, args.boardId, args.cardId)
+                    if (problem) return { ok: false, error: problem }
+                    const settled = waitForBoards()
+                    if (!await h.onTrashCard(args.boardId, args.cardId)) {
+                        settleRef.current = null
+                        return { ok: false, error: '移到垃圾桶失敗（卡片可能剛被刪掉）' }
+                    }
+                    await settled
+                    return { ok: true, data: { trashed: true, note: '已移到垃圾桶，使用者可從垃圾桶還原' } }
+                }
                 case 'add_to_inbox': {
                     const settled = waitForBoards()
                     const cardId = h.onAddToInbox(args.text)
