@@ -22,6 +22,17 @@ interface DashboardProps {
     sidebarWidth: number
 }
 
+/**
+ * 主頁版型（2026-11-26 使用者選 A 兩欄式）：原本單欄 800px，1920 寬螢幕上兩側各空 ~445px、
+ * 底部空 ~290px。改成 1200px 兩欄——左欄「今日日記＋今日待辦」、右欄收件匣——底下最近白板一排。
+ * 兩欄用 auto-fit：可用寬度不到 2×380px（視窗縮窄）就自動疊成單欄。
+ */
+const PAGE_MAX_WIDTH = 1200
+const COLUMN_MIN_WIDTH = 380
+/** 右欄收件匣列數：約等於左欄兩張卡疊起來的高度 */
+const INBOX_PREVIEW_COUNT = 10
+const RECENT_BOARD_COUNT = 5
+
 function getWeekRange(): { start: string; end: string } {
     const today = new Date()
     const day = today.getDay()
@@ -106,12 +117,12 @@ export function Dashboard({
         boards
             .filter(b => !b.isHome && !b.isInbox && !b.isJournal && b.lastVisitedAt)
             .sort((a, b) => (b.lastVisitedAt ?? 0) - (a.lastVisitedAt ?? 0))
-            .slice(0, 3),
+            .slice(0, RECENT_BOARD_COUNT),
         [boards]
     )
 
     const inboxPreviews = useMemo(() =>
-        inboxBoard ? getCardShapes(inboxBoard.snapshot).slice(0, 3) : [],
+        inboxBoard ? getCardShapes(inboxBoard.snapshot).slice(0, INBOX_PREVIEW_COUNT) : [],
         [inboxBoard]
     )
 
@@ -166,17 +177,17 @@ export function Dashboard({
     const panelCard: React.CSSProperties = {
         background: cardBg, border: `1px solid ${border}`, borderRadius: 12, padding: 20,
     }
+    // 左欄兩張卡平分右欄收件匣的高度；按鈕推到卡底，兩張卡的按鈕位置才一致
+    const stackCard: React.CSSProperties = { ...panelCard, flex: 1, display: 'flex', flexDirection: 'column' }
+    const bottomBtn: React.CSSProperties = { ...actionBtn, marginTop: 'auto', alignSelf: 'flex-start' }
 
     /**
      * 狀態列。原本是四格 KPI 卡（28px 粗體數字），但實測四格常年有三格是 0——
      * 用一整格的視覺重量宣告「沒有逾期任務」是在演儀表板，不是在給資訊。
      * 改成一行、**只列不為 0 的**；全部為 0 時就直說今天沒事。
      */
+    // 「待整理」數已移到右欄收件匣的標題，這裡不再重複
     const statItems = ([
-        {
-            key: 'inbox', label: '待整理', value: stats.inboxCount, color: textPrimary,
-            onClick: inboxBoard ? () => onSwitch(inboxBoard.id) : undefined,
-        },
         { key: 'overdue', label: '逾期', value: stats.overdueCount, color: '#ef4444', onClick: onOpenTaskCenter },
         { key: 'today', label: '今日到期', value: stats.todayCount, color: '#f97316', onClick: onOpenTaskCenter },
         { key: 'weekDone', label: '本週完成', value: stats.weekDoneCount, color: '#22c55e', onClick: onOpenTaskCenter },
@@ -189,7 +200,7 @@ export function Dashboard({
             transition: 'right 0.2s cubic-bezier(0.4,0,0.2,1)',
             fontFamily: 'inherit',
         }}>
-            <div style={{ maxWidth: 800, margin: '0 auto', padding: '32px 24px', color: textPrimary }}>
+            <div style={{ maxWidth: PAGE_MAX_WIDTH, margin: '0 auto', padding: '32px 24px', color: textPrimary }}>
 
                 {/* ── Header ──
                     原本第一行是「早安／午安／晚安」。那是最典型的「助理在跟你打招呼」，
@@ -211,22 +222,20 @@ export function Dashboard({
                     </div>
                 </div>
 
-                {/* ── 狀態列（原四格 KPI，見上方 statItems 的說明）── */}
-                <div style={{
+                {/* ── 狀態列（原四格 KPI，見上方 statItems 的說明）。全為 0 就整行不顯示：
+                    收件匣數在右欄標題，這裡再寫「沒有待處理的事」會跟它矛盾 ── */}
+                {statItems.length > 0 && <div style={{
                     display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '6px 20px',
-                    marginBottom: 28, fontSize: 13,
+                    marginBottom: 20, fontSize: 13,
                 }}>
-                    {statItems.length === 0 ? (
-                        <span style={{ color: textMuted }}>目前沒有待處理的事。</span>
-                    ) : statItems.map(s => (
+                    {statItems.map(s => (
                         <button
                             key={s.key}
                             onClick={s.onClick}
-                            disabled={!s.onClick}
                             style={{
                                 display: 'inline-flex', alignItems: 'baseline', gap: 5,
                                 background: 'transparent', border: 'none', padding: 0,
-                                cursor: s.onClick ? 'pointer' : 'default', fontSize: 13,
+                                cursor: 'pointer', fontSize: 13,
                                 fontFamily: 'inherit',
                             }}
                         >
@@ -234,27 +243,31 @@ export function Dashboard({
                             <span style={{ color: textMuted }}>{s.label}</span>
                         </button>
                     ))}
-                </div>
+                </div>}
 
-                {/* ── Journal + Today Todos ── */}
+                {/* ── 兩欄：左「今日日記＋今日待辦」、右收件匣 ── */}
                 {/* minmax(0, 1fr) 不可改回 1fr：1fr 的下限是內容寬，右欄一條不換行的長待辦就會把它撐寬，
                     左欄「今日日記」被擠成一條細縫、字變直排（2026-09-30 實測；與 58cd34a 月曆格線同一個坑） */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16, marginBottom: 24 }}>
-                    <div style={panelCard}>
+                <div style={{
+                    display: 'grid', gap: 16, marginBottom: 28,
+                    gridTemplateColumns: `repeat(auto-fit, minmax(min(${COLUMN_MIN_WIDTH}px, 100%), 1fr))`,
+                }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+                    <div style={stackCard}>
                         <div style={sectionLabel}>今日日記</div>
-                        <div style={{ fontSize: 14, color: textSecondary, lineHeight: 1.7, minHeight: 64 }}>
+                        <div style={{ fontSize: 14, color: textSecondary, lineHeight: 1.7, minHeight: 64, marginBottom: 14 }}>
                             {journalPreview
                                 ? journalPreview
                                 : <EmptyState compact title="今天還沒寫日記" hint="記一句今天發生的事，或回顧昨天。" />
                             }
                         </div>
-                        <button style={actionBtn} {...actionHover} onClick={onOpenTodayJournal}>開啟今日日記</button>
+                        <button style={bottomBtn} {...actionHover} onClick={onOpenTodayJournal}>開啟今日日記</button>
                     </div>
 
-                    <div style={panelCard}>
+                    <div style={stackCard}>
                         <div style={sectionLabel}>今日待辦</div>
                         {todayTodos.length === 0 ? (
-                            <div style={{ minHeight: 64 }}>
+                            <div style={{ minHeight: 64, marginBottom: 14 }}>
                                 <EmptyState
                                     compact
                                     title="今日沒有待辦"
@@ -264,7 +277,7 @@ export function Dashboard({
                                 />
                             </div>
                         ) : (
-                            <div style={{ minHeight: 64 }}>
+                            <div style={{ minHeight: 64, marginBottom: 14 }}>
                                 {todayTodos.slice(0, 5).map((item, i) => (
                                     <div
                                         key={i}
@@ -304,7 +317,48 @@ export function Dashboard({
                                 )}
                             </div>
                         )}
-                        <button style={actionBtn} {...actionHover} onClick={onOpenTaskCenter}>查看全部</button>
+                        <button style={bottomBtn} {...actionHover} onClick={onOpenTaskCenter}>查看全部</button>
+                    </div>
+                  </div>
+
+                    {/* ── 收件匣（原本在頁面最下方，是全頁最重的元素：每列有底色＋外框＋白字。
+                        放進卡片後列與列只用細線分隔，跟今日待辦的清單同一種樣子）── */}
+                    <div style={{ ...panelCard, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
+                            <div style={{ ...sectionLabel, marginBottom: 0 }}>
+                                收件匣{stats.inboxCount > 0 && ` · ${stats.inboxCount} 張待整理`}
+                            </div>
+                            {inboxBoard && (
+                                <button style={linkBtn} {...linkHover} onClick={() => onSwitch(inboxBoard.id)}>開啟收件匣</button>
+                            )}
+                        </div>
+                        {inboxPreviews.length === 0 ? (
+                            <EmptyState compact title="收件匣是空的" hint="按 Ctrl+Space 隨手記一筆，之後再整理。" />
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                {inboxPreviews.map((shape, i) => (
+                                    <div key={shape.id} style={{
+                                        display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0',
+                                        borderBottom: i < inboxPreviews.length - 1 ? `1px solid ${border}` : 'none',
+                                    }}>
+                                        <span style={{ display: 'flex', color: TYPE_COLOR[(shape.props.type ?? 'text') as CardType] ?? textMuted }}>
+                                            <Icon name={CARD_TYPE_ICON[(shape.props.type ?? 'text') as CardType] ?? 'cardText'} size="md" />
+                                        </span>
+                                        <span style={{
+                                            flex: 1, fontSize: 13, color: textPrimary,
+                                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                        }}>
+                                            {inboxLineText(shape.props).slice(0, 80)}
+                                        </span>
+                                    </div>
+                                ))}
+                                {stats.inboxCount > inboxPreviews.length && (
+                                    <div style={{ fontSize: 12, color: textMuted, paddingTop: 8 }}>
+                                        還有 {stats.inboxCount - inboxPreviews.length} 張…
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -323,7 +377,7 @@ export function Dashboard({
                             onAction={onOpenOverview}
                         />
                     ) : (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
                             {recentBoards.map(board => (
                                 <div
                                     key={board.id}
@@ -331,7 +385,7 @@ export function Dashboard({
                                     style={{ cursor: 'pointer', borderRadius: 10, border: `1px solid ${border}`, overflow: 'hidden' }}
                                 >
                                     <div style={{
-                                        height: 80, background: cardBgHover, overflow: 'hidden',
+                                        height: 150, background: cardBgHover, overflow: 'hidden',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     }}>
                                         {board.thumbnail
@@ -352,37 +406,6 @@ export function Dashboard({
                         </div>
                     )}
                 </div>
-
-                {/* ── Inbox Preview ── */}
-                {inboxPreviews.length > 0 && (
-                    <div style={plainSection}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                            <div style={{ ...sectionLabel, marginBottom: 0 }}>收件匣預覽</div>
-                            {inboxBoard && (
-                                <button style={linkBtn} {...linkHover} onClick={() => onSwitch(inboxBoard.id)}>開啟收件匣</button>
-                            )}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {inboxPreviews.map((shape, i) => (
-                                <div key={i} style={{
-                                    display: 'flex', alignItems: 'center', gap: 10,
-                                    padding: '8px 12px', borderRadius: 8,
-                                    background: cardBgHover, border: `1px solid ${border}`,
-                                }}>
-                                    <span style={{ display: 'flex', color: TYPE_COLOR[(shape.props.type ?? 'text') as CardType] ?? textMuted }}>
-                                        <Icon name={CARD_TYPE_ICON[(shape.props.type ?? 'text') as CardType] ?? 'cardText'} size="md" />
-                                    </span>
-                                    <span style={{
-                                        flex: 1, fontSize: 13, color: textPrimary,
-                                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                                    }}>
-                                        {inboxLineText(shape.props).slice(0, 80)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
 
                 {/* ux-audit A5(a)：底部原有「卡片庫／復盤中心／知識圖譜」三張大捷徑卡，
                     與右側欄同名項目完全重複（側欄恆在，不需要第二個入口）→ 已移除。 */}
