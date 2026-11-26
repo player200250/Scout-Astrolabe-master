@@ -57,9 +57,11 @@ export function EmptyState({ icon, title, hint, actionLabel, onAction, compact }
                     <Icon name={icon} size="md" />
                 </span>
             )}
-            <div style={{ fontSize: compact ? 13 : 14, color: T.textSecondary }}>{title}</div>
+            {/* compact 只用在主頁：主頁灰字已統一改成 textSecondary／13px（2026-11-26 對比度修正），
+                提示句跟著調亮後，標題改用 textPrimary 才分得出主從 */}
+            <div style={{ fontSize: compact ? 13 : 14, color: compact ? T.textPrimary : T.textSecondary }}>{title}</div>
             {hint && (
-                <div style={{ fontSize: compact ? 12 : 13, color: T.textMuted, lineHeight: 1.6, maxWidth: 360 }}>
+                <div style={{ fontSize: 13, color: compact ? T.textSecondary : T.textMuted, lineHeight: 1.6, maxWidth: 360 }}>
                     {hint}
                 </div>
             )}

@@ -12,6 +12,7 @@ import type { TLEditorSnapshot } from 'tldraw'
 import { toMutableSnapshot, toTLEditorSnapshot } from './snapshot'
 import { ensurePageScaffold, lastShapeIndex, nextGridSlot } from './snapshotCards'
 import { stampCreated } from './cardActivity'
+import { plainTextToHtml } from './snapshotPatch'
 
 export interface QuickCaptureResult {
     snapshot: TLEditorSnapshot
@@ -61,12 +62,17 @@ export function appendQuickCaptureCard(
 /** 單項待辦卡的高度：標題列＋一行項目，不留一大片空白 */
 const TODO_CARD_H = 120
 
-/** 文字卡與待辦卡的差別只在 type／text／todos 三欄；其餘 props 共用 */
+/**
+ * 文字卡與待辦卡的差別只在 type／text／todos 三欄；其餘 props 共用。
+ *
+ * 文字卡存成 HTML（一行一個 `<p>`），不能存原文：TextContent 的 TipTap 讀純文字時把 `\n` 當空白，
+ * 多行速記一經編輯器就併成一段，整理時按 T 也只轉出 1 項（11/25 收件匣實例）。
+ */
 export function cardKindProps(
     text: string,
     todo?: { title: string; dueDate: string | null },
 ): { type: 'text' | 'todo'; text: string; todos: { id: string; text: string; checked: boolean; dueDate: string | null }[] } {
-    if (!todo) return { type: 'text', text, todos: [] }
+    if (!todo) return { type: 'text', text: plainTextToHtml(text.replace(/\r\n?/g, '\n')), todos: [] }
     return {
         type: 'todo',
         text: todo.title,

@@ -22,6 +22,7 @@ import { getSnapshotStore } from '../../utils/snapshot'
 import type { BoardRecord } from '../../db'
 import { findJournalCard, isUntouchedTemplate } from '../../utils/journalCards'
 import { SAVE_STATUS_RESET_MS } from '../../constants'
+import { onAppEvent } from '../../utils/appEvents'
 import { T } from '../../theme/tokens'
 
 interface JournalCardEditorProps {
@@ -129,6 +130,12 @@ export function JournalCardEditor({ boards, dateKey, template, onSaveJournal, ma
     // syncToken（外部寫進卡片）刻意不 flush：那時存下去會蓋掉外部剛寫的內容，維持原本的行為
     useEffect(() => flushPending, [dateKey, flushPending])
 
+    // MCP 寫了正開著的這一天：沒有未存的編輯就重讀（有的話保留使用者正在打的字）
+    const [externalToken, setExternalToken] = useState(0)
+    useEffect(() => onAppEvent('journal-written-externally', ({ dateKey: k }) => {
+        if (k === keyRef.current && !pending.current) setExternalToken(t => t + 1)
+    }), [])
+
     useEffect(() => {
         skipUpdate.current = true
         const c = cardRef.current
@@ -138,7 +145,7 @@ export function JournalCardEditor({ boards, dateKey, template, onSaveJournal, ma
         return () => clearTimeout(t)
         // template 刻意不進 deps：它只在卡片不存在時當初值，跟著 dateKey 一起換就夠了
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dateKey, tiptap, syncToken])
+    }, [dateKey, tiptap, syncToken, externalToken])
 
 
     const menuPopups = useEditorMenus(tiptap, true, linkTargets, menuKeyRef)

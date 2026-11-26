@@ -14,7 +14,7 @@ import path from 'path';
 import os from 'os';
 import readline from 'readline';
 
-const SERVER_INFO = { name: 'scout-astrolabe', version: '1.0.0' };
+const SERVER_INFO = { name: 'scout-astrolabe', version: '1.1.0' };
 const FALLBACK_PROTOCOL = '2025-06-18';
 const ENDPOINT_FILE = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), 'Scout-Astrolabe', 'mcp-endpoint.json');
 const NOT_RUNNING = 'Scout Astrolabe 沒有開，或托盤選單裡「允許 Claude Code 連線」沒有勾。請使用者打開後再試。';
@@ -63,6 +63,29 @@ const TOOLS = [
       properties: { boardId: id, cardId: id, todoId: id, dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' } },
       required: ['boardId', 'cardId', 'todoId', 'dueDate'],
     },
+  },
+  {
+    name: 'read_card',
+    description: '讀單張卡的全文（保留換行，不截斷；read_board／search_cards 的內容都會截斷）。另附標籤、狀態、建立／修改時間；待辦卡附各項目，連結卡附網址，表格卡附各列。',
+    inputSchema: { type: 'object', properties: { boardId: id, cardId: id }, required: ['boardId', 'cardId'] },
+  },
+  {
+    name: 'write_journal',
+    description: '寫入或補寫某一天的日記（日誌白板上 journalDate 為該日的卡）。text 是純文字，換行會分段。那天沒有日記就新建；已經有的話必須指定 mode：replace＝整篇換掉、append＝接在後面，沒給會回錯誤（避免蓋掉使用者寫的）。不確定時先用 read_card 讀。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        text: { type: 'string', description: '日記內容，最多 5000 字' },
+        mode: { type: 'string', enum: ['replace', 'append'] },
+      },
+      required: ['date', 'text'],
+    },
+  },
+  {
+    name: 'trash_card',
+    description: '把一張卡移到垃圾桶（使用者可從垃圾桶還原；不提供永久刪除）。boardId／cardId 從 read_board 或 search_cards 取得。',
+    inputSchema: { type: 'object', properties: { boardId: id, cardId: id }, required: ['boardId', 'cardId'] },
   },
 ];
 

@@ -8,8 +8,14 @@ describe('appendQuickCaptureCard', () => {
         const { snapshot, shapeId } = appendQuickCaptureCard(null, '一段話')
         const p = getSnapshotStore(snapshot)[shapeId]?.props as Record<string, unknown>
         expect(p.type).toBe('text')
-        expect(p.text).toBe('一段話')
+        expect(p.text).toBe('<p>一段話</p>')
         expect(p.todos).toEqual([])
+    })
+
+    it('多行文字存成一行一段，不會被編輯器併成一段', () => {
+        const { snapshot, shapeId } = appendQuickCaptureCard(null, '第一件\r\n第二件\na < b')
+        const p = getSnapshotStore(snapshot)[shapeId]?.props as Record<string, unknown>
+        expect(p.text).toBe('<p>第一件</p><p>第二件</p><p>a &lt; b</p>')
     })
 
     it('帶 todo：建成單項待辦卡，項目帶到期日、卡片標題另給', () => {

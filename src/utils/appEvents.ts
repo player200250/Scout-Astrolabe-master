@@ -67,6 +67,9 @@ export interface AppEventPayloads {
      */
     'update-shape-props-in-editor': { shapeId: string; props: Record<string, unknown> }
 
+    /** MCP 的 write_journal 從編輯器外寫了某天的日記；復盤中心若正開著那天要重新讀內容 */
+    'journal-written-externally': { dateKey: string }
+
     /** 刪除白板後，清除所有指向該白板的孤兒 board 卡片 */
     'cleanup-orphan-board-cards': { deletedBoardId: string }
 

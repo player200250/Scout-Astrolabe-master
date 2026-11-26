@@ -212,6 +212,9 @@ function createWindow({ show = true } = {}) {
     width: 1920,
     height: 1080,
     show,
+    // 原生選單列（File/Edit/View…）在深色介面頂端是一條白色橫條。藏起來、按 Alt 才出現：
+    // 不用 setMenu(null)，那會連 Ctrl+R、縮放、DevTools 這些選單快捷鍵一起拿掉。
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), // 確保根目錄有 preload.js
       contextIsolation: true,

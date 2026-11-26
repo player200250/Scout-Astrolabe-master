@@ -30,7 +30,7 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 3. **只綁 `127.0.0.1`、隨機 port、隨機 token**；兩者寫在 userData 的 `mcp-endpoint.json`，橋接腳本每次讀它。App 沒開 ⇒ 工具回「Scout 沒有開」，不會偷偷啟動。
 4. **預設關閉**，托盤選單勾「允許 Claude Code 連線」才啟用（存 electron-store `mcpEnabled`）。
 6. **請求排隊、一次一個**（`useMcpBridge`）：寫入 handler 從 React state 算新 snapshot，連續兩次寫同一塊板時，第二次要等第一次的 `setBoards` 生效，否則會拿舊 snapshot 蓋掉第一次。
-5. **不提供刪除**。v1 白名單：
+5. **不提供永久刪除**（v2 起可以移到垃圾桶，見下表）。白名單：
 
 | 工具 | 讀/寫 | 內容 |
 |---|---|---|
@@ -41,6 +41,13 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 | `add_to_inbox` | 寫 | 在收件匣新增一張文字卡 |
 | `set_todo_checked` | 寫 | 勾／取消勾一項待辦 |
 | `set_todo_due` | 寫 | 改一項待辦的到期日 |
+| `read_card` | 讀 | （v2）單張卡全文，保留換行、不截斷 |
+| `write_journal` | 寫 | （v2）寫某天的日記；那天已有日記必須指定 `replace`／`append`，否則拒絕 |
+| `trash_card` | 寫 | （v2）把一張卡移到垃圾桶，可從垃圾桶還原 |
+
+v2（2026-11-26）：讓 Claude Code 寫日記、整理收件匣時不必先關掉正式版。寫入照樣走主視窗既有 handler
+（`handleSaveJournal`、`handleTrashCard`）。`write_journal` 寫完會發 `journal-written-externally`，
+復盤中心若正開著那天、且沒有未存的編輯，就重新讀內容，避免使用者下一次打字用舊內容蓋掉。
 
 每次寫入在 userData 的 `mcp-log.jsonl` 留一行（時間、工具、目標 id），方便事後查。
 
@@ -58,4 +65,4 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 ## 不做（之後再說）
 
 - App 內嵌終端機、App 內 AI 助手（11/07 使用者決定延後）。
-- 刪除、搬移卡片、改富文字內容。
+- 永久刪除、搬移卡片、改卡片內容（日記除外）。
