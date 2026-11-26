@@ -132,11 +132,13 @@ export function Dashboard({
     const border = T.borderLight
     const textPrimary = T.textPrimary
     const textSecondary = T.textSecondary
-    const textMuted = T.textMuted
+    // 主頁的輔助字原用 --text-muted（#64748b），在卡片底色上對比只有 3.07:1，未達 WCAG AA 4.5:1。
+    // 2026-11-26 使用者同意：主頁一律改用 --text-secondary（#94a3b8，5.71:1），字級 11/12 → 13px。
+    const textMuted = T.textSecondary
     const accentColor = T.accent
 
     const sectionLabel: React.CSSProperties = {
-        fontSize: 11, fontWeight: 700, color: textMuted,
+        fontSize: 13, fontWeight: 700, color: textMuted,
         textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14,
     }
 
@@ -144,7 +146,7 @@ export function Dashboard({
     // 四個同樣搶眼的東西在競爭注意力，但它們都只是「去別的地方」。
     // 改成預設次級灰、hover 才轉 accent；箭頭是裝飾，拿掉。
     const linkBtn: React.CSSProperties = {
-        fontSize: 12, color: textMuted, background: 'transparent',
+        fontSize: 13, color: textMuted, background: 'transparent',
         border: 'none', cursor: 'pointer', fontWeight: 500, padding: 0,
         transition: 'color 0.12s',
     }
@@ -156,7 +158,7 @@ export function Dashboard({
     const actionBtn: React.CSSProperties = {
         marginTop: 14, padding: '7px 14px', borderRadius: 7,
         border: `1px solid ${border}`, background: 'transparent',
-        color: textSecondary, cursor: 'pointer', fontSize: 12, fontWeight: 500,
+        color: textSecondary, cursor: 'pointer', fontSize: 13, fontWeight: 500,
         transition: 'color 0.12s, border-color 0.12s',
     }
     const actionHover = {
@@ -272,8 +274,6 @@ export function Dashboard({
                                     compact
                                     title="今日沒有待辦"
                                     hint="在待辦卡片上設到期日，當天就會出現在這裡。"
-                                    actionLabel="＋ 快速新增（Ctrl+Space）"
-                                    onAction={onQuickCapture}
                                 />
                             </div>
                         ) : (
@@ -300,7 +300,7 @@ export function Dashboard({
                                             {item.text}
                                         </span>
                                         <span style={{
-                                            fontSize: 11, padding: '2px 6px', borderRadius: 4, flexShrink: 0,
+                                            fontSize: 13, padding: '2px 6px', borderRadius: 4, flexShrink: 0,
                                             background: item.isOverdue
                                                 ? (T.dangerBgSoft)
                                                 : (T.warnBg),
@@ -311,7 +311,7 @@ export function Dashboard({
                                     </div>
                                 ))}
                                 {todayTodos.length > 5 && (
-                                    <div style={{ fontSize: 12, color: textMuted, paddingTop: 8 }}>
+                                    <div style={{ fontSize: 13, color: textMuted, paddingTop: 8 }}>
                                         還有 {todayTodos.length - 5} 筆...
                                     </div>
                                 )}
@@ -353,7 +353,7 @@ export function Dashboard({
                                     </div>
                                 ))}
                                 {stats.inboxCount > inboxPreviews.length && (
-                                    <div style={{ fontSize: 12, color: textMuted, paddingTop: 8 }}>
+                                    <div style={{ fontSize: 13, color: textMuted, paddingTop: 8 }}>
                                         還有 {stats.inboxCount - inboxPreviews.length} 張…
                                     </div>
                                 )}
@@ -397,7 +397,7 @@ export function Dashboard({
                                         <div style={{ fontSize: 13, fontWeight: 600, color: textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                             {board.name}
                                         </div>
-                                        <div style={{ fontSize: 11, color: textMuted, marginTop: 2 }}>
+                                        <div style={{ fontSize: 13, color: textMuted, marginTop: 2 }}>
                                             {formatRelativeDate(board.lastVisitedAt ?? board.updatedAt)}
                                         </div>
                                     </div>
