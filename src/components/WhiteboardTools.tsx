@@ -29,6 +29,9 @@ import { EXAMPLE_CARDS, EXAMPLE_SEED_FLAG } from '../utils/exampleBoard'
 import * as imageStore from '../platform/imageStore'
 import { T } from '../theme/tokens'
 import { showToast } from '../utils/toast'
+import { isStaged } from '../utils/staging'
+import { guardStagedSelection } from '../utils/stagingEditor'
+import { StagingPanel, STAGING_WIDTH, STAGING_COLLAPSED_WIDTH, STAGING_COLLAPSED_KEY } from './StagingPanel'
 
 function isCardShape(s: { type: string }): s is TLCardShape {
     return s.type === 'card'
@@ -342,10 +345,37 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     })
 
     useEffect(() => {
-        return onAppEvent('delete-shape-from-editor', ({ shapeId }) => {
+        return onAppEvent('delete-shape-from-editor', ({ shapeId, boardId }) => {
+            if (boardId && boardId !== board.id) return
             if (editor) editor.deleteShapes([shapeId as TLShapeId])
         })
-    }, [editor])
+    }, [editor, board.id])
+
+    // 卡片送進本板的暫存區（本板正開著）：即時建出來，暫存區面板就會列出它們
+    useEffect(() => {
+        return onAppEvent('add-staged-shapes-to-editor', ({ boardId, shapes }) => {
+            if (boardId !== board.id) return
+            const fresh = (shapes as { id: string }[]).filter(s => !editor.getShape(s.id as TLShapeId))
+            if (fresh.length) editor.createShapes(fresh as Parameters<typeof editor.createShapes>[0])
+        })
+    }, [editor, board.id])
+
+    // 暫存卡在畫布上看不到，也不能被選到——tldraw 的全選（Ctrl+A）會把隱藏的 shape 一起選進去，
+    // 接著按 Delete 就把暫存卡刪了。任何選取變動都先把暫存卡濾掉。
+    useEffect(() => guardStagedSelection(editor), [editor])
+
+    // 暫存區面板：收件匣不顯示（收件匣維持原樣）；收合狀態跨白板共用、存 localStorage
+    const showStaging = !isInboxBoard
+    const [stagingCollapsed, setStagingCollapsed] = useState(() => {
+        try { return localStorage.getItem(STAGING_COLLAPSED_KEY) === '1' } catch { return false }
+    })
+    const toggleStaging = useCallback(() => {
+        setStagingCollapsed(c => {
+            try { localStorage.setItem(STAGING_COLLAPSED_KEY, c ? '0' : '1') } catch { /* 不可用就只記在記憶體 */ }
+            return !c
+        })
+    }, [])
+    const stagingWidth = !showStaging ? 0 : stagingCollapsed ? STAGING_COLLAPSED_WIDTH : STAGING_WIDTH
 
     // Inbox Triage 在編輯器外改了卡片屬性；若該卡就在本板，同步套用避免 editor 用舊值覆寫回 DB
     useEffect(() => {
@@ -604,8 +634,14 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         return () => document.removeEventListener('drop', handleDrop, true)
     }, [editor, createMarkdownCard])
 
+    // 匯出與縮圖都不含暫存卡（它們還沒排上畫布）
+    const placedShapeIds = useCallback(
+        () => Array.from(editor.getCurrentPageShapeIds()).filter(id => !isStaged(editor.getShape(id))),
+        [editor],
+    )
+
     const exportPNG = useCallback(async (selectedOnly: boolean) => {
-        const allIds = Array.from(editor.getCurrentPageShapeIds())
+        const allIds = placedShapeIds()
         const selectedIds = Array.from(editor.getSelectedShapeIds())
         const ids = selectedOnly ? selectedIds : allIds
         if (ids.length === 0) { showToast(selectedOnly ? '請先選取卡片' : '白板沒有卡片'); return }
@@ -614,10 +650,10 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         const a = document.createElement('a')
         a.href = url; a.download = `${board.name}.png`; a.click()
         URL.revokeObjectURL(url)
-    }, [editor, board.name])
+    }, [editor, board.name, placedShapeIds])
 
     const exportPDF = useCallback(async (selectedOnly: boolean) => {
-        const allIds = Array.from(editor.getCurrentPageShapeIds())
+        const allIds = placedShapeIds()
         const selectedIds = Array.from(editor.getSelectedShapeIds())
         const ids = selectedOnly ? selectedIds : allIds
         if (ids.length === 0) { showToast(selectedOnly ? '請先選取卡片' : '白板沒有卡片'); return }
@@ -640,10 +676,10 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
             URL.revokeObjectURL(imgUrl)
         }
         img.src = imgUrl
-    }, [editor, board.name])
+    }, [editor, board.name, placedShapeIds])
 
     const exportMarkdown = useCallback((selectedOnly: boolean) => {
-        const allShapes = editor.getCurrentPageShapes()
+        const allShapes = editor.getCurrentPageShapes().filter(s => !isStaged(s))
         if (selectedOnly) {
             const selectedIds = new Set(editor.getSelectedShapeIds())
             exportSelectedToMarkdown(allShapes.filter(s => selectedIds.has(s.id)), board.name)
@@ -733,7 +769,7 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
 
     const generateThumbnail = useCallback(async (): Promise<string | null> => {
         try {
-            const shapeIds = [...editor.getCurrentPageShapeIds()]
+            const shapeIds = placedShapeIds()
             if (shapeIds.length === 0) return null
             const blob = await exportToBlob({ editor, ids: shapeIds, format: 'png', opts: { background: true, scale: 0.15 } })
             return await new Promise<string | null>(resolve => {
@@ -743,7 +779,7 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                 reader.readAsDataURL(blob)
             })
         } catch { return null }
-    }, [editor])
+    }, [placedShapeIds])
 
     // 縮圖很貴（exportToBlob 把整板所有 shape 渲染成 PNG），不應跟著每次編輯跑。
     // 大板直接跳過（避免凍結/白屏），小板最多每 THUMBNAIL_MIN_INTERVAL_MS 產一次。
@@ -769,7 +805,8 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
 
     return (
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-            <TldrawToolPanel {...cardCreators} />
+            {showStaging && <StagingPanel collapsed={stagingCollapsed} onToggle={toggleStaging} />}
+            <TldrawToolPanel {...cardCreators} leftInset={stagingWidth} />
             {/* ux-audit C2：原本三顆按鈕（匯出 JSON／匯入 JSON／匯出圖片 ▾）橫佔約 280px，
                 還會被任務中心的右側抽屜蓋掉一半。收成單一入口，選單內分成
                 「匯出成檔案」與「白板資料」兩組——JSON 是整塊白板的搬移/備份，

@@ -19,6 +19,7 @@ import { useThumbnailPreview } from './ui/ThumbnailPreview'
 import { Icon, type IconName } from './ui/icons'
 import type { PomodoroNavNote } from '../utils/pomodoro'
 import { pickRecentBoards } from '../utils/recentBoards'
+import { countStagedCached } from '../utils/staging'
 
 interface NavItemDef {
     icon: IconName
@@ -422,6 +423,12 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                             {board.status === 'pinned' && <Icon name="pin" style={{ width: 11, height: 11, marginRight: 4, display: 'inline-block', verticalAlign: '-1px' }} />}{board.name}
                                             {isStale && <span title="超過 14 天未開啟" style={{ marginLeft: 3, fontSize: 9, opacity: 0.4 }}>🕐</span>}
                                         </span>
+                                        {!board.isInbox && (() => {
+                                            const staged = countStagedCached(board.snapshot)
+                                            return staged > 0 && (
+                                                <span title={`暫存區有 ${staged} 張卡片還沒排上白板`} style={{ flexShrink: 0, marginLeft: 'auto', fontSize: 11, color: T.accent, fontWeight: 400 }}>暫存 {staged}</span>
+                                            )
+                                        })()}
                                         {board.isInbox && inboxCardCount > 0 && (
                                             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', flexShrink: 0, display: 'inline-block' }} title={`${inboxCardCount} 張未整理卡片`} />
                                         )}

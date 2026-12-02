@@ -489,7 +489,7 @@ describe('useBoardManager — 快照變更', () => {
         const target = result.current.boards.find(b => b.id === 't1')
         expect(storeOf(inbox)['shape:x']).toBeUndefined()
         expect(storeOf(target)['shape:x']).toBeDefined()
-        expect(cap.calls).toEqual([{ shapeId: 'shape:x' }])
+        expect(cap.calls).toEqual([{ shapeId: 'shape:x', boardId: 'inbox' }])
 
         cap.off()
     })
@@ -519,6 +519,7 @@ describe('useBoardManager — 快照變更', () => {
         ])
         const { result } = await setup()
         const cap = captureEvent('delete-shape-from-editor')
+        const added = captureEvent('add-staged-shapes-to-editor')
 
         act(() => { result.current.handleMoveCardsToBoard(['shape:a', 'shape:b'], 't1', 'src') })
 
@@ -528,9 +529,31 @@ describe('useBoardManager — 快照變更', () => {
         expect(storeOf(src)['shape:b']).toBeUndefined()
         expect(storeOf(target)['shape:a']).toBeDefined()
         expect(storeOf(target)['shape:b']).toBeDefined()
-        expect(cap.calls).toEqual([{ shapeId: 'shape:a' }, { shapeId: 'shape:b' }])
+        expect(cap.calls).toEqual([{ shapeId: 'shape:a', boardId: 'src' }, { shapeId: 'shape:b', boardId: 'src' }])
+        // 目標板正開著的話，editor 靠這個事件即時把兩張放進暫存區
+        expect(added.calls).toHaveLength(1)
+        expect(added.calls[0].boardId).toBe('t1')
+        expect((added.calls[0].shapes as { id: string }[]).map(s => s.id)).toEqual(['shape:a', 'shape:b'])
 
         cap.off()
+        added.off()
+    })
+
+    it('handleMoveCardsToBoard 送到目標板的卡都進暫存區（meta.staged、記來源與時間，原 meta 保留）', async () => {
+        mocks.loadAllBoards.mockResolvedValue([
+            board({
+                id: 'inbox', name: '📥 收件匣', isInbox: true,
+                snapshot: snapWith({ 'shape:a': { ...cardRec('shape:a', { type: 'text', text: 'A' }), meta: { createdAt: 5 } } }),
+            }),
+            board({ id: 't1', name: '作品集' }),
+        ])
+        const { result } = await setup()
+
+        act(() => { result.current.handleMoveCardToBoard('shape:a', 't1') })
+
+        const moved = storeOf(result.current.boards.find(b => b.id === 't1'))['shape:a'] as { meta: Record<string, unknown> }
+        expect(moved.meta).toMatchObject({ createdAt: 5, staged: true, stagedFrom: '📥 收件匣' })
+        expect(typeof moved.meta.stagedAt).toBe('number')
     })
 
     it('handleMoveCardsToBoard 移到來源板自己時為無操作', async () => {
