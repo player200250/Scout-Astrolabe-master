@@ -31,6 +31,7 @@ import { T } from '../theme/tokens'
 import { showToast } from '../utils/toast'
 import { isStaged } from '../utils/staging'
 import { guardStagedSelection } from '../utils/stagingEditor'
+import { loadBoardSnapshot } from '../utils/loadBoardSnapshot'
 import { StagingPanel, STAGING_WIDTH, STAGING_COLLAPSED_WIDTH, STAGING_COLLAPSED_KEY } from './StagingPanel'
 
 function isCardShape(s: { type: string }): s is TLCardShape {
@@ -693,7 +694,8 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     useEffect(() => {
         if (!editor || initialized.current) return
         initialized.current = true
-        if (board.snapshot) loadSnapshot(editor.store, sanitizeSnapshot(board.snapshot))
+        // 載入後清掉復原紀錄：否則剛開板按 Ctrl+Z 會把整塊白板清空（且被自動存檔寫回）
+        if (board.snapshot) loadBoardSnapshot(editor, sanitizeSnapshot(board.snapshot))
 
         setTimeout(() => {
             // 首次啟動範例卡 seed（N7）：只對被 boardDb 標記的那塊、且畫布仍為空時做一次。

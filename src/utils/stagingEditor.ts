@@ -14,7 +14,11 @@ export function placeStagedShape(editor: Editor, id: TLShapeId, topLeft: { x: nu
     if (!shape || !isStaged(shape)) return false
     editor.markHistoryStoppingPoint('place-staged-card')
     editor.updateShape({ id, type: shape.type, x: topLeft.x, y: topLeft.y, meta: UNSTAGE_META })
+    // 暫存卡保留原本的圖層順序，常在別張卡底下 ⇒ 拉到最上層，不然看起來像沒放上去
+    editor.bringToFront([id])
     editor.select(id)
+    // 收尾再標一次：不然接著刪別張卡再 Ctrl+Z，會連「放上白板」一起復原
+    editor.markHistoryStoppingPoint('place-staged-card-done')
     return true
 }
 

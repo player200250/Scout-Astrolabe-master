@@ -48,6 +48,13 @@ describe('暫存卡在畫布上', () => {
         editor.select(staged)
         expect(editor.getSelectedShapeIds()).toEqual([])
     })
+
+    it('Ctrl+A → Delete 之後暫存卡還在', () => {
+        editor.selectAll()
+        editor.deleteShapes(editor.getSelectedShapeIds())
+        expect(editor.getShape(staged)).toBeDefined()
+        expect(editor.getShape(normal)).toBeUndefined()
+    })
 })
 
 describe('placeStagedShape', () => {
@@ -67,6 +74,21 @@ describe('placeStagedShape', () => {
         expect(isStaged(s)).toBe(true)
         expect([s.x, s.y]).toEqual([0, 0])
         expect(editor.isShapeHidden(staged)).toBe(true)
+    })
+
+    it('放上來就在最上層（不會被既有卡蓋住）', () => {
+        placeStagedShape(editor, staged, { x: 500, y: 0 })
+        const order = editor.getCurrentPageShapesSorted().map(s => s.id)
+        expect(order[order.length - 1]).toBe(staged)
+    })
+
+    it('放上之後刪別張卡，Ctrl+Z 只復原刪除，不會連放上一起退', () => {
+        placeStagedShape(editor, staged, { x: 120, y: 80 })
+        // 故意不自己標停止點：有些操作（例如程式改卡）不會標，靠放上白板收尾那一個隔開
+        editor.deleteShapes([normal])
+        editor.undo()
+        expect(editor.getShape(normal)).toBeDefined()
+        expect(isStaged(editor.getShape(staged)!)).toBe(false)
     })
 
     it('一般卡不動、回 false', () => {
