@@ -12,12 +12,9 @@ import type { Editor, TLShape, TLShapeId } from 'tldraw'
 import { T } from '../theme/tokens'
 import { Z_TOOL_SUBMENU } from '../constants'
 import { placeStagedShape } from '../utils/stagingEditor'
-import { isStaged, stagedTitle, relativeTime, findFreeSpot, CARD_TYPE_LABEL } from '../utils/staging'
+import { isStaged, stagedTitle, relativeTime, findFreeSpot, CARD_TYPE_LABEL, STAGING_WIDTH, STAGING_COLLAPSED_WIDTH } from '../utils/staging'
 import type { Rect } from '../utils/staging'
 
-export const STAGING_WIDTH = 272
-export const STAGING_COLLAPSED_WIDTH = 44
-export const STAGING_COLLAPSED_KEY = 'staging-collapsed'
 const DRAG_MIME = 'application/x-scout-staged'
 
 function sizeOf(shape: TLShape): { w: number; h: number } {

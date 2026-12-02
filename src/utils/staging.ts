@@ -127,3 +127,8 @@ export function countStagedCached(snapshot: TLEditorSnapshot | null): number {
     if (n === undefined) { n = countStaged(snapshot); stagedCountCache.set(snapshot, n) }
     return n
 }
+
+/** 暫存區面板寬度（展開／收合）與收合狀態的 localStorage 鍵 */
+export const STAGING_WIDTH = 272
+export const STAGING_COLLAPSED_WIDTH = 44
+export const STAGING_COLLAPSED_KEY = 'staging-collapsed'

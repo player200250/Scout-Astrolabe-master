@@ -32,7 +32,8 @@ import { showToast } from '../utils/toast'
 import { isStaged } from '../utils/staging'
 import { guardStagedSelection } from '../utils/stagingEditor'
 import { loadBoardSnapshot } from '../utils/loadBoardSnapshot'
-import { StagingPanel, STAGING_WIDTH, STAGING_COLLAPSED_WIDTH, STAGING_COLLAPSED_KEY } from './StagingPanel'
+import { StagingPanel } from './StagingPanel'
+import { STAGING_WIDTH, STAGING_COLLAPSED_WIDTH, STAGING_COLLAPSED_KEY } from '../utils/staging'
 
 function isCardShape(s: { type: string }): s is TLCardShape {
     return s.type === 'card'
