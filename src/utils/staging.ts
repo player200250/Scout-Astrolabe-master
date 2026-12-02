@@ -92,28 +92,31 @@ export interface Rect { x: number; y: number; w: number; h: number }
 const overlaps = (a: Rect, b: Rect, gap: number) =>
     a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
 
+const inside = (r: Rect, box: Rect) => r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h
+
 /**
- * 「放上白板」的落點：以 (cx, cy) 為中心放一張 w×h 的卡，撞到既有卡就往外一圈一圈找空位。
- * 回傳左上角。找了 maxRings 圈還是滿的（極少見）就放回中心。
+ * 「放上白板」的落點：以 (cx, cy) 為中心放一張 w×h 的卡，撞到既有卡就往外找最近的空位。
+ * 給了 within（目前看得到的畫布範圍）就優先找整張都落在裡面的位置——否則卡片會被放到
+ * 側邊欄或暫存區底下，使用者按了卻看不到；裡面真的沒空位才放到外面。
+ * 候選點是半張卡間距的格子，依離中心的距離由近到遠試。回傳左上角；全滿（極少見）就放回中心。
  */
-export function findFreeSpot(occupied: Rect[], w: number, h: number, cx: number, cy: number, gap = 24, maxRings = 12): { x: number; y: number } {
-    const at = (dx: number, dy: number): Rect => ({ x: cx - w / 2 + dx, y: cy - h / 2 + dy, w, h })
-    const free = (r: Rect) => !occupied.some(o => overlaps(r, o, gap))
-    const stepX = w + gap, stepY = h + gap
-    if (free(at(0, 0))) return { x: cx - w / 2, y: cy - h / 2 }
-    for (let ring = 1; ring <= maxRings; ring++) {
-        // 同一圈先試右、下、左、上，再試對角；離中心近的先
-        const cands: [number, number][] = []
-        for (let i = -ring; i <= ring; i++) {
-            cands.push([ring, i], [i, ring], [-ring, i], [i, -ring])
-        }
-        cands.sort((a, b) => (Math.abs(a[0]) + Math.abs(a[1])) - (Math.abs(b[0]) + Math.abs(b[1])))
-        for (const [ix, iy] of cands) {
-            const r = at(ix * stepX, iy * stepY)
-            if (free(r)) return { x: r.x, y: r.y }
+export function findFreeSpot(
+    occupied: Rect[], w: number, h: number, cx: number, cy: number,
+    opts: { within?: Rect; gap?: number; reach?: number } = {},
+): { x: number; y: number } {
+    const { within, gap = 24, reach = 24 } = opts
+    const stepX = (w + gap) / 2, stepY = (h + gap) / 2
+    const cands: Rect[] = []
+    for (let ix = -reach; ix <= reach; ix++) {
+        for (let iy = -reach; iy <= reach; iy++) {
+            cands.push({ x: cx - w / 2 + ix * stepX, y: cy - h / 2 + iy * stepY, w, h })
         }
     }
-    return { x: cx - w / 2, y: cy - h / 2 }
+    const dist = (r: Rect) => (r.x + w / 2 - cx) ** 2 + (r.y + h / 2 - cy) ** 2
+    cands.sort((a, b) => dist(a) - dist(b))
+    const free = (r: Rect) => !occupied.some(o => overlaps(r, o, gap))
+    const hit = (within && cands.find(r => inside(r, within) && free(r))) || cands.find(free)
+    return hit ? { x: hit.x, y: hit.y } : { x: cx - w / 2, y: cy - h / 2 }
 }
 
 /** 側邊欄每次重繪都要算每塊板的暫存數；snapshot 是不可變物件（改了就換新的），用 WeakMap 記住算過的 */

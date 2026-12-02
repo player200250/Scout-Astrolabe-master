@@ -25,10 +25,16 @@ function sizeOf(shape: TLShape): { w: number; h: number } {
     return { w: p.w ?? 240, h: p.h ?? 180 }
 }
 
-/** 目前看得到的畫布區（扣掉左側面板）中心點，換成頁面座標 */
-function visibleCenter(editor: Editor, panelWidth: number): { x: number; y: number } {
+/** 下方工具列（含與底邊的距離）佔掉的高度：放卡時避開，免得落在工具列底下 */
+const TOOLBAR_RESERVED_H = 80
+const EDGE_MARGIN = 16
+
+/** 目前真的看得到的畫布範圍（扣掉左側暫存區、下方工具列，四周留邊），換成頁面座標 */
+function visiblePageRect(editor: Editor, panelWidth: number): Rect {
     const r = editor.getContainer().getBoundingClientRect()
-    return editor.screenToPage({ x: r.left + panelWidth + (r.width - panelWidth) / 2, y: r.top + r.height / 2 })
+    const tl = editor.screenToPage({ x: r.left + panelWidth + EDGE_MARGIN, y: r.top + EDGE_MARGIN })
+    const br = editor.screenToPage({ x: r.right - EDGE_MARGIN, y: r.bottom - TOOLBAR_RESERVED_H })
+    return { x: tl.x, y: tl.y, w: Math.max(0, br.x - tl.x), h: Math.max(0, br.y - tl.y) }
 }
 
 function occupiedRects(editor: Editor): Rect[] {
@@ -64,8 +70,9 @@ export function StagingPanel({ collapsed, onToggle }: { collapsed: boolean; onTo
         const shape = editor.getShape(id)
         if (!shape) return
         const { w, h } = sizeOf(shape)
-        const c = visibleCenter(editor, panelWidth)
-        placeStagedShape(editor, id, findFreeSpot(occupiedRects(editor), w, h, c.x, c.y))
+        const view = visiblePageRect(editor, panelWidth)
+        const spot = findFreeSpot(occupiedRects(editor), w, h, view.x + view.w / 2, view.y + view.h / 2, { within: view })
+        placeStagedShape(editor, id, spot)
     }
 
     // 拖到畫布：走 document capture，搶在 tldraw 的 drop 處理（它會把不認識的拖放內容當外部內容吞掉）之前。

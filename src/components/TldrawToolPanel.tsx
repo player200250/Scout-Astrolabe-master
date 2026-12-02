@@ -1085,7 +1085,7 @@ export default function TldrawToolPanel({
                             icon={<span style={{ fontSize: 16, lineHeight: 1, letterSpacing: 1 }}>⋯</span>}
                             label={`更多工具（${overflowTools.length}）`}
                             onClick={() => setOpenPanel(p => p === 'more' ? null : 'more')}
-                            isActive={openPanel === 'more' || overflowTools.some(t => t.menu?.active)}
+                            isActive={openPanel === 'more' || overflowTools.some(t => t.group !== 'arrange' && t.menu?.active)}
                             {...shared}
                         />
                         {openPanel === 'more' && (
@@ -1102,7 +1102,7 @@ export default function TldrawToolPanel({
                                         onClick={() => { t.menu!.onClick(); setOpenPanel(null) }}
                                         style={{
                                             display: 'flex', alignItems: 'center', gap: 10, width: '100%',
-                                            padding: '7px 14px', border: 'none', cursor: 'pointer', fontSize: 13, textAlign: 'left',
+                                            padding: '7px 14px', border: 'none', cursor: 'pointer', fontSize: 13, textAlign: 'left', whiteSpace: 'nowrap',
                                             background: t.menu.active ? btnActive : 'transparent',
                                             color: t.menu.active ? btnActiveColor : T.textPrimary,
                                         }}

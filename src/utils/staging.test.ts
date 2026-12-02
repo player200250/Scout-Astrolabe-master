@@ -69,6 +69,23 @@ describe('findFreeSpot', () => {
         expect(findFreeSpot([], 200, 100, 500, 300)).toEqual({ x: 400, y: 250 })
     })
 
+    it('給了 within：優先找整張落在可視範圍內的空位（不放到側邊欄底下）', () => {
+        const view: Rect = { x: 0, y: 0, w: 1000, h: 600 }
+        // 中間一張大卡擋住中心，右邊已經出界；左邊有空位
+        const occupied: Rect[] = [{ x: 300, y: 100, w: 500, h: 400 }]
+        const p = findFreeSpot(occupied, 240, 180, 550, 300, { within: view })
+        const r = { x: p.x, y: p.y, w: 240, h: 180 }
+        expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= 1000 && r.y + r.h <= 600).toBe(true)
+        expect(occupied.some(o => overlap(r, o))).toBe(false)
+    })
+
+    it('可視範圍內全滿：退而求其次放到外面，但仍不重疊', () => {
+        const view: Rect = { x: 0, y: 0, w: 300, h: 200 }
+        const occupied: Rect[] = [{ x: 0, y: 0, w: 300, h: 200 }]
+        const p = findFreeSpot(occupied, 100, 100, 150, 100, { within: view })
+        expect(overlap({ x: p.x, y: p.y, w: 100, h: 100 }, occupied[0])).toBe(false)
+    })
+
     it('中心被佔就往外找，且不和任何卡重疊', () => {
         const occupied: Rect[] = [{ x: 350, y: 200, w: 300, h: 200 }, { x: 680, y: 200, w: 240, h: 180 }]
         const p = findFreeSpot(occupied, 200, 100, 500, 300)
