@@ -9,7 +9,8 @@
 
 import { useEffect, useRef } from 'react'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite } from '../utils/mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget } from '../utils/mcpTools'
+import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { findJournalCard } from '../utils/journalCards'
 import { emitAppEvent } from '../utils/appEvents'
 import type { McpRequest, McpResult } from '../utils/mcpTools'
@@ -22,6 +23,9 @@ export interface McpBridgeHandlers {
     onEditTodo: (boardId: string, shapeId: string, todoId: string, change: TodoChange) => boolean
     onSaveJournal: (boardId: string, dateStr: string, html: string, shapeId: string | null) => void
     onTrashCard: (boardId: string, shapeId: string) => Promise<boolean>
+    onAddTodoCard: (boardId: string, title: string, items: TodoItemInput[]) =>
+        { boardId: string; cardId: string; todos: { todoId: string; text: string; dueDate: string | null }[] } | null
+    onAddTodoItem: (boardId: string, shapeId: string, text: string, dueDate: string | null) => string | null
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -93,6 +97,24 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     if (!cardId) { settleRef.current = null; return { ok: false, error: '找不到收件匣' } }
                     await settled
                     return { ok: true, data: { cardId } }
+                }
+                case 'add_todo_card': {
+                    const target = checkTodoTarget(boards, args.boardId)
+                    if (!target.ok) return target
+                    const settled = waitForBoards()
+                    const created = h.onAddTodoCard(target.board.id, args.title, args.items)
+                    if (!created) { settleRef.current = null; return { ok: false, error: '建立待辦卡失敗（白板可能剛被刪掉）' } }
+                    await settled
+                    return { ok: true, data: created }
+                }
+                case 'add_todo_item': {
+                    const target = checkTodoTarget(boards, args.boardId, args.cardId)
+                    if (!target.ok) return target
+                    const settled = waitForBoards()
+                    const todoId = h.onAddTodoItem(args.boardId, args.cardId, args.text, args.dueDate)
+                    if (!todoId) { settleRef.current = null; return { ok: false, error: '追加失敗（卡片可能剛被刪掉）' } }
+                    await settled
+                    return { ok: true, data: { todoId } }
                 }
                 case 'set_todo_checked':
                 case 'set_todo_due': {

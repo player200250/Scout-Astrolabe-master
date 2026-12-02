@@ -3,8 +3,30 @@ import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import { getSnapshotStore } from './snapshot'
 import {
-    toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule, setCardText, setCardStatus, setCardPriority, plainTextToHtml,
+    toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule, setCardText, setCardStatus, setCardPriority, plainTextToHtml, appendTodoItem,
 } from './snapshotPatch'
+
+describe('appendTodoItem', () => {
+    const base = snap({
+        'shape:t': { type: 'todo', todos: [{ id: 'a', text: '第一項', checked: true, dueDate: '2026-11-01' }] },
+        'shape:x': { type: 'text', text: '<p>文字</p>' },
+    })
+
+    it('追加在最後，項目數 +1，原有項目不變', () => {
+        const r = appendTodoItem(base, 'shape:t', '第二項', '2026-12-09')
+        expect(r).not.toBeNull()
+        const todos = props(r!.snapshot, 'shape:t').todos as { id: string }[]
+        expect(todos).toHaveLength(2)
+        expect(todos[0]).toEqual({ id: 'a', text: '第一項', checked: true, dueDate: '2026-11-01' })
+        expect(todos[1]).toEqual({ id: r!.todoId, text: '第二項', checked: false, dueDate: '2026-12-09' })
+        expect(props(base, 'shape:t').todos).toHaveLength(1) // 不改原 snapshot
+    })
+
+    it('不是待辦卡或卡不存在回 null', () => {
+        expect(appendTodoItem(base, 'shape:x', 'x', null)).toBeNull()
+        expect(appendTodoItem(base, 'shape:nope', 'x', null)).toBeNull()
+    })
+})
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
     const store: Record<string, unknown> = {

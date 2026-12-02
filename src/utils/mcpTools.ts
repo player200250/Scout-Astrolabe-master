@@ -20,6 +20,7 @@ export const MCP_TOOL_NAMES = [
     'read_card',
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
     'write_journal', 'trash_card',
+    'add_todo_card', 'add_todo_item',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -40,6 +41,10 @@ export const MCP_CARD_TEXT_MAX = 2000
 export const MCP_TODO_LIMIT = 200
 /** read_card 的全文上限：一張卡正常不會到這麼長，只是防萬一 */
 export const MCP_READ_CARD_MAX = 20000
+/** add_todo_card／add_todo_item：一張卡最多一次建幾項、每項最多幾字、卡片標題最多幾字 */
+export const MCP_TODO_ITEMS_MAX = 50
+export const MCP_TODO_TEXT_MAX = 500
+export const MCP_TODO_TITLE_MAX = 200
 
 export type JournalWriteMode = 'replace' | 'append'
 
@@ -56,6 +61,8 @@ export type McpArgs =
     | { tool: 'read_card'; boardId: string; cardId: string }
     | { tool: 'trash_card'; boardId: string; cardId: string }
     | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
+    | { tool: 'add_todo_card'; boardId: string | null; title: string; items: { text: string; dueDate: string | null }[] }
+    | { tool: 'add_todo_item'; boardId: string; cardId: string; text: string; dueDate: string | null }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -114,9 +121,49 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
             if (mode !== null && mode !== 'replace' && mode !== 'append') return 'mode 只能是 replace 或 append'
             return { tool, date, text, mode }
         }
+        case 'add_todo_card': {
+            let boardId: string | null = null
+            if (a.boardId !== undefined && a.boardId !== null) {
+                boardId = str(a.boardId)
+                if (!boardId) return 'boardId 要是白板 id（不給就放收件匣）'
+            }
+            let title = ''
+            if (a.title !== undefined && a.title !== null) {
+                if (typeof a.title !== 'string' || a.title.trim().length > MCP_TODO_TITLE_MAX) return `title 最多 ${MCP_TODO_TITLE_MAX} 字`
+                title = a.title.trim()
+            }
+            if (!Array.isArray(a.items) || a.items.length === 0 || a.items.length > MCP_TODO_ITEMS_MAX) {
+                return `items 要是 1–${MCP_TODO_ITEMS_MAX} 項的陣列`
+            }
+            const items: { text: string; dueDate: string | null }[] = []
+            for (const [i, raw] of a.items.entries()) {
+                const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+                const text = str(item.text, MCP_TODO_TEXT_MAX)
+                if (!text) return `第 ${i + 1} 項：text 要是 1–${MCP_TODO_TEXT_MAX} 字`
+                const dueDate = parseDue(item.dueDate)
+                if (dueDate === undefined) return `第 ${i + 1} 項：dueDate 要是 YYYY-MM-DD 或 null`
+                items.push({ text, dueDate })
+            }
+            return { tool, boardId, title, items }
+        }
+        case 'add_todo_item': {
+            const boardId = str(a.boardId), cardId = str(a.cardId)
+            if (!boardId || !cardId) return '缺少 boardId／cardId'
+            const text = str(a.text, MCP_TODO_TEXT_MAX)
+            if (!text) return `text 要是 1–${MCP_TODO_TEXT_MAX} 字`
+            const dueDate = parseDue(a.dueDate)
+            if (dueDate === undefined) return 'dueDate 要是 YYYY-MM-DD 或 null'
+            return { tool, boardId, cardId, text, dueDate }
+        }
         default:
             return `沒有這個工具：${tool}`
     }
+}
+
+/** 選填的到期日：沒給／null → null；合格 → 原字串；不合格 → undefined */
+function parseDue(v: unknown): string | null | undefined {
+    if (v === undefined || v === null) return null
+    return typeof v === 'string' && DATE_PATTERN.test(v) && isRealDate(v) ? v : undefined
 }
 
 /** 2026-02-30 這種格式對、日期不存在的擋掉 */
@@ -153,7 +200,7 @@ export function listBoards(boards: BoardRecord[]) {
 }
 
 function todosOf(todos: SnapshotTodo[] = []) {
-    return todos.map(t => ({ todoId: t.id, text: t.text, checked: !!t.checked, dueDate: t.dueDate ?? null }))
+    return todos.map(t => ({ todoId: t.id, text: t.text, checked: !!t.checked, dueDate: t.dueDate || null }))
 }
 
 export function readBoard(boards: BoardRecord[], boardId: string): McpResult {
@@ -189,7 +236,8 @@ export function listTodos(boards: BoardRecord[], filter: TodoFilter, today: stri
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {
-                const due = t.dueDate ?? null
+                // 舊資料有存成 "" 的（技術債板 RC11 等），對外一律回 null；只改回傳值、不改資料
+                const due = t.dueDate || null
                 const overdue = isOverdue(t, today)
                 const keep = filter === 'all'
                     || (filter === 'open' && !t.checked)
@@ -286,4 +334,25 @@ export function planJournalWrite(boards: BoardRecord[], date: string, text: stri
         ok: true, boardId: existing.boardId, shapeId: existing.shapeId,
         html: mode === 'append' ? existing.text + html : html,
     }
+}
+
+export type TodoTarget = { ok: true; board: BoardRecord } | { ok: false; error: string }
+
+/**
+ * add_todo_card／add_todo_item 的目標檢查。boardId 為 null＝收件匣。
+ * 日誌板與主頁不收（日記走 write_journal；主頁不是放卡的地方）；有 cardId 時還要是待辦卡。
+ */
+export function checkTodoTarget(boards: BoardRecord[], boardId: string | null, cardId?: string): TodoTarget {
+    const board = boardId === null ? boards.find(b => b.isInbox && !b.deletedAt) : boards.find(b => b.id === boardId)
+    if (!board) return { ok: false, error: boardId === null ? '找不到收件匣' : `找不到白板 ${boardId}` }
+    if (board.deletedAt) return { ok: false, error: `白板「${board.name}」在垃圾桶，不能寫入` }
+    if (board.isJournal) return { ok: false, error: '不能寫進日誌白板（日記請用 write_journal）' }
+    if (board.isHome) return { ok: false, error: '不能寫進主頁' }
+    if (board.isFolder) return { ok: false, error: `「${board.name}」是資料夾，不是白板` }
+    if (cardId !== undefined) {
+        const shape = getCardShapes(board.snapshot).find(s => s.id === cardId)
+        if (!shape) return { ok: false, error: `白板「${board.name}」上沒有卡片 ${cardId}` }
+        if (shape.props.type !== 'todo') return { ok: false, error: `卡片 ${cardId} 不是待辦卡（是 ${shape.props.type ?? 'text'}）` }
+    }
+    return { ok: true, board }
 }
