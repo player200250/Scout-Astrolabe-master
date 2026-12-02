@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -189,5 +189,80 @@ describe('planJournalWrite', () => {
     it('replace 整篇換掉、append 接在後面', () => {
         expect(planJournalWrite(withJournal, '2026-11-25', '新的', 'replace')).toMatchObject({ shapeId: 'shape:jd', html: '<p>新的</p>' })
         expect(planJournalWrite(withJournal, '2026-11-25', '補寫', 'append')).toMatchObject({ shapeId: 'shape:jd', html: '<p>原本的</p><p>補寫</p>' })
+    })
+})
+
+describe('add_todo_card／add_todo_item 參數檢查', () => {
+    const err = (tool: string, args: unknown) => parseMcpArgs(tool, args) as string
+
+    it('合格：boardId 不給＝收件匣（null），dueDate 不給＝null', () => {
+        expect(parseMcpArgs('add_todo_card', { items: [{ text: '線稿' }, { text: '上色', dueDate: '2026-12-05' }] }))
+            .toEqual({ tool: 'add_todo_card', boardId: null, title: '', items: [{ text: '線稿', dueDate: null }, { text: '上色', dueDate: '2026-12-05' }] })
+        expect(parseMcpArgs('add_todo_card', { boardId: 'b1', title: ' 女主角 ', items: [{ text: 'a', dueDate: null }] }))
+            .toMatchObject({ boardId: 'b1', title: '女主角' })
+        expect(parseMcpArgs('add_todo_item', { boardId: 'b1', cardId: 'shape:t', text: '寄作品集' }))
+            .toEqual({ tool: 'add_todo_item', boardId: 'b1', cardId: 'shape:t', text: '寄作品集', dueDate: null })
+    })
+
+    it('items 是空的或超過 50 項', () => {
+        expect(err('add_todo_card', {})).toMatch(/items 要是 1–50 項/)
+        expect(err('add_todo_card', { items: [] })).toMatch(/items 要是 1–50 項/)
+        expect(err('add_todo_card', { items: Array.from({ length: 51 }, () => ({ text: 'x' })) })).toMatch(/items 要是 1–50 項/)
+        expect(parseMcpArgs('add_todo_card', { items: Array.from({ length: 50 }, () => ({ text: 'x' })) })).toMatchObject({ tool: 'add_todo_card' })
+    })
+
+    it('text 是空的或超過 500 字（兩個工具都擋），訊息指出第幾項', () => {
+        expect(err('add_todo_card', { items: [{ text: 'ok' }, { text: '  ' }] })).toMatch(/第 2 項：text 要是 1–500 字/)
+        expect(err('add_todo_card', { items: [{ text: 'x'.repeat(501) }] })).toMatch(/第 1 項：text/)
+        expect(err('add_todo_item', { boardId: 'b1', cardId: 'shape:t', text: '' })).toMatch(/text 要是 1–500 字/)
+        expect(err('add_todo_item', { boardId: 'b1', cardId: 'shape:t', text: 'x'.repeat(501) })).toMatch(/text 要是 1–500 字/)
+    })
+
+    it('日期格式錯誤（含不存在的日期）', () => {
+        expect(err('add_todo_card', { items: [{ text: 'a', dueDate: '12/05' }] })).toMatch(/第 1 項：dueDate 要是 YYYY-MM-DD/)
+        expect(err('add_todo_card', { items: [{ text: 'a', dueDate: '2026-02-30' }] })).toMatch(/dueDate/)
+        expect(err('add_todo_item', { boardId: 'b1', cardId: 'shape:t', text: 'a', dueDate: '' })).toMatch(/dueDate 要是 YYYY-MM-DD/)
+    })
+
+    it('缺 id、title 太長、boardId 型別錯', () => {
+        expect(err('add_todo_item', { boardId: 'b1', text: 'a' })).toMatch(/缺少 boardId／cardId/)
+        expect(err('add_todo_card', { title: 'x'.repeat(201), items: [{ text: 'a' }] })).toMatch(/title 最多 200 字/)
+        expect(err('add_todo_card', { boardId: 123, items: [{ text: 'a' }] })).toMatch(/boardId/)
+    })
+})
+
+describe('checkTodoTarget', () => {
+    const bs = [...boards,
+        board('j', '📔 日誌', {}, { isJournal: true }),
+        board('home', '🏠 主頁', {}, { isHome: true }),
+    ]
+    const errOf = (r: ReturnType<typeof checkTodoTarget>) => (r.ok ? '' : r.error)
+
+    it('null＝收件匣；一般白板可寫', () => {
+        expect(checkTodoTarget(bs, null)).toMatchObject({ ok: true, board: { id: 'inbox' } })
+        expect(checkTodoTarget(bs, 'b1')).toMatchObject({ ok: true })
+        expect(checkTodoTarget(bs, 'b1', 'shape:t')).toMatchObject({ ok: true })
+    })
+
+    it('每種錯誤各一句', () => {
+        expect(errOf(checkTodoTarget(bs, 'nope'))).toMatch(/找不到白板 nope/)
+        expect(errOf(checkTodoTarget(bs, 'old'))).toMatch(/在垃圾桶/)
+        expect(errOf(checkTodoTarget(bs, 'j'))).toMatch(/不能寫進日誌白板/)
+        expect(errOf(checkTodoTarget(bs, 'home'))).toMatch(/不能寫進主頁/)
+        expect(errOf(checkTodoTarget(bs, 'f1'))).toMatch(/是資料夾/)
+        expect(errOf(checkTodoTarget(bs, 'b1', 'shape:nope'))).toMatch(/沒有卡片 shape:nope/)
+        expect(errOf(checkTodoTarget(bs, 'b1', 'shape:x'))).toMatch(/不是待辦卡/)
+        expect(errOf(checkTodoTarget(boards.filter(b => !b.isInbox), null))).toMatch(/找不到收件匣/)
+    })
+})
+
+describe('到期日空字串對外回 null', () => {
+    const bs = [board('b9', '技術債', { 'shape:rc': { type: 'todo', text: '', todos: [{ id: 'rc11', text: 'RC11', checked: true, dueDate: '' }] } })]
+    it('read_board、read_card、list_todos 都回 null', () => {
+        const rb = readBoard(bs, 'b9') as { data: { cards: { todos: { dueDate: unknown }[] }[] } }
+        expect(rb.data.cards[0].todos[0].dueDate).toBeNull()
+        const rc = readCard(bs, 'b9', 'shape:rc') as { data: { todos: { dueDate: unknown }[] } }
+        expect(rc.data.todos[0].dueDate).toBeNull()
+        expect(listTodos(bs, 'all', '2026-12-02').items[0].dueDate).toBeNull()
     })
 })

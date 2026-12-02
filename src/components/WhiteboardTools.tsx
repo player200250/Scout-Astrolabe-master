@@ -402,8 +402,9 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     }, [editor, board.id])
 
     useEffect(() => {
-        return onAppEvent('quick-capture-card', ({ text, x, y, shapeId, kind }) => {
-            if (!isInboxBoard) return
+        return onAppEvent('quick-capture-card', ({ text, x, y, shapeId, boardId, h, kind }) => {
+            // 指定了白板就只認那塊（MCP 建待辦卡到任一板）；沒指定＝收件匣
+            if (boardId ? boardId !== board.id : !isInboxBoard) return
             editor.createShape({
                 id: shapeId as TLShapeId,
                 type: 'card', x, y,
@@ -412,12 +413,12 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                     ...kind,
                     image: null, url: '',
                     linkEmbedUrl: null, journalDate: null,
-                    state: 'idle', color: 'none', w: 280, h: kind?.type === 'todo' ? 120 : 320,
+                    state: 'idle', color: 'none', w: 280, h: h ?? (kind?.type === 'todo' ? 120 : 320),
                     cardStatus: 'none', priority: 'none', tags: [],
                 },
             })
         })
-    }, [editor, isInboxBoard])
+    }, [editor, isInboxBoard, board.id])
 
     useHotkeys(editor, {
         createTextCard: () => createTextCard(),

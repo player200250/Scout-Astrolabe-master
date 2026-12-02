@@ -56,7 +56,7 @@ export function useBoardManager() {
         handleUpdateInboxCardProps,
     } = useInboxCards({ boards, setBoards })
     const { handleRewriteTag } = useTags({ boards, setBoards })
-    const { handleEditTodo } = useTodoEdits({ boards, setBoards })
+    const { handleEditTodo, handleAddTodoCard, handleAddTodoItem } = useTodoEdits({ boards, setBoards })
     const { syncStatus } = useCloudSync({ setBoards, activeBoardId, setActiveBoardId, enabled: !loading })
 
     useEffect(() => {
@@ -377,7 +377,7 @@ export function useBoardManager() {
         handleSetFolder,
         handleDeleteFolder,
         handleRewriteTag,
-        handleEditTodo,
+        handleEditTodo, handleAddTodoCard, handleAddTodoItem,
         imageMigrating,
         migrateAllNow,
         syncStatus,

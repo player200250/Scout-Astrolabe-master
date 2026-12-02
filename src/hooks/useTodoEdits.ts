@@ -3,7 +3,9 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { BoardRecord } from '../db'
 import { saveBoard } from '../utils/boardDb'
 import { getSnapshotStore } from '../utils/snapshot'
-import { toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule } from '../utils/snapshotPatch'
+import { toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule, appendTodoItem } from '../utils/snapshotPatch'
+import { appendQuickCaptureCard } from '../utils/quickCaptureCard'
+import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { emitAppEvent } from '../utils/appEvents'
 
 /** useTodoEdits 需共用的核心 board state（由 useBoardManager 傳入） */
@@ -55,5 +57,39 @@ export function useTodoEdits(state: TodoEditsSharedState) {
         return true
     }, [boards, setBoards])
 
-    return { handleEditTodo }
+    /**
+     * 在指定白板建一張多項待辦卡（MCP 的 add_todo_card）。目標檢查由呼叫端先做（mcpTools.checkTodoTarget）。
+     * 同 handleAddCardToInbox 走 snapshot＋事件兩條路：沒開著的板改 snapshot 就好；
+     * 開著的板靠 quick-capture-card 事件讓 editor 即時建同一張卡（帶 snapshot 裡那份 todos，id 才對得上）。
+     */
+    const handleAddTodoCard = useCallback((boardId: string, title: string, items: TodoItemInput[]) => {
+        const board = boards.find(b => b.id === boardId && !b.deletedAt)
+        if (!board) return null
+        const { snapshot, shapeId, x, y } = appendQuickCaptureCard(board.snapshot, '', 'td', { title, items }, board.isInbox ? 'grid' : 'beside')
+        const updated: BoardRecord = { ...board, snapshot, updatedAt: Date.now() }
+        saveBoard(updated)
+        setBoards(prev => prev.map(b => b.id === boardId ? updated : b))
+        const p = getSnapshotStore(snapshot)[shapeId]?.props as {
+            type: 'todo'; text: string; h: number
+            todos: { id: string; text: string; checked: boolean; dueDate: string | null }[]
+        }
+        emitAppEvent('quick-capture-card', { text: '', x, y, shapeId, boardId, h: p.h, kind: { type: p.type, text: p.text, todos: p.todos } })
+        return { boardId, cardId: shapeId, todos: p.todos.map(t => ({ todoId: t.id, text: t.text, dueDate: t.dueDate })) }
+    }, [boards, setBoards])
+
+    /** 在既有待辦卡最後面追加一項（MCP 的 add_todo_item）；找不到或不是待辦卡回 null */
+    const handleAddTodoItem = useCallback((boardId: string, shapeId: string, text: string, dueDate: string | null): string | null => {
+        const board = boards.find(b => b.id === boardId && !b.deletedAt)
+        if (!board?.snapshot) return null
+        const result = appendTodoItem(board.snapshot, shapeId, text, dueDate)
+        if (!result) return null
+        const updated: BoardRecord = { ...board, snapshot: result.snapshot, updatedAt: Date.now() }
+        saveBoard(updated)
+        setBoards(prev => prev.map(b => b.id === boardId ? updated : b))
+        const todos = getSnapshotStore(result.snapshot)[shapeId]?.props?.todos
+        emitAppEvent('update-shape-props-in-editor', { shapeId, props: { todos } })
+        return result.todoId
+    }, [boards, setBoards])
+
+    return { handleEditTodo, handleAddTodoCard, handleAddTodoItem }
 }

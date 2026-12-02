@@ -136,6 +136,34 @@ export function setTodoSchedule(
     })
 }
 
+/** 待辦項目 id：6 碼隨機，同一張卡內保證不重複 */
+export function newTodoId(taken: Iterable<string> = []): string {
+    const used = new Set(taken)
+    let id: string
+    do { id = Math.random().toString(36).slice(2, 8) } while (id.length < 6 || used.has(id))
+    return id
+}
+
+/**
+ * 在待辦卡最後面追加一項（MCP 的 add_todo_item）。只新增，不碰既有項目。
+ * 卡片不存在或不是待辦卡回 null。
+ */
+export function appendTodoItem(
+    snapshot: TLEditorSnapshot,
+    shapeId: string,
+    text: string,
+    dueDate: string | null,
+): { snapshot: TLEditorSnapshot; todoId: string } | null {
+    let todoId = ''
+    const next = patchCardProps(snapshot, shapeId, props => {
+        if (props.type !== 'todo') return null
+        const todos = Array.isArray(props.todos) ? props.todos as { id?: string }[] : []
+        todoId = newTodoId(todos.map(t => String(t?.id ?? '')))
+        return { ...props, todos: [...todos, { id: todoId, text, checked: false, dueDate }] }
+    })
+    return next === snapshot ? null : { snapshot: next, todoId }
+}
+
 /**
  * 換掉文字卡的內容。
  *

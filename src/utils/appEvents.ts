@@ -79,6 +79,10 @@ export interface AppEventPayloads {
         x: number
         y: number
         shapeId: string
+        /** 給了就只在這塊白板的 editor 建卡（MCP 的 add_todo_card）；沒給＝收件匣 */
+        boardId?: string
+        /** 卡片高度；沒給用 editor 端的預設 */
+        h?: number
         /**
          * 待辦卡時帶上建好的 type／text／todos。⚠️ 必須是 snapshot 裡那一份：待辦項目的 id 是隨機產生的，
          * editor 端自己再產一次會跟存檔的對不上，之後依 id 勾選、記番茄都會找不到。

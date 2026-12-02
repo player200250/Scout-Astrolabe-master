@@ -63,7 +63,7 @@ export default function App() {
         handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
-        handleRewriteTag, handleEditTodo,
+        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem,
         migrateAllNow,
     } = useBoardManager()
 
@@ -164,6 +164,7 @@ export default function App() {
     useMcpBridge(boards, loading, {
         onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
+        onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。

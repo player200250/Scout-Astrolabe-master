@@ -44,10 +44,16 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 | `read_card` | 讀 | （v2）單張卡全文，保留換行、不截斷 |
 | `write_journal` | 寫 | （v2）寫某天的日記；那天已有日記必須指定 `replace`／`append`，否則拒絕 |
 | `trash_card` | 寫 | （v2）把一張卡移到垃圾桶，可從垃圾桶還原 |
+| `add_todo_card` | 寫 | （v3）在任一白板（不給＝收件匣）建一張 1–50 項的待辦卡；不收日誌板、主頁 |
+| `add_todo_item` | 寫 | （v3）在既有待辦卡最後追加一項；只新增，不改不刪既有項目 |
 
 v2（2026-11-26）：讓 Claude Code 寫日記、整理收件匣時不必先關掉正式版。寫入照樣走主視窗既有 handler
 （`handleSaveJournal`、`handleTrashCard`）。`write_journal` 寫完會發 `journal-written-externally`，
 復盤中心若正開著那天、且沒有未存的編輯，就重新讀內容，避免使用者下一次打字用舊內容蓋掉。
+
+v3（2026-12-02）：讓 Claude 能建真正的待辦（任務中心、行事曆看得到）。建卡沿用 `appendQuickCaptureCard`
+（與收件匣速記、手機同一份）；目標板正開著時，`quick-capture-card` 事件帶 `boardId` 讓那塊板的 editor
+即時建同一張卡。順便把讀取工具回傳的到期日 `""` 統一成 `null`（只改回傳值、不改資料）。
 
 每次寫入在 userData 的 `mcp-log.jsonl` 留一行（時間、工具、目標 id），方便事後查。
 

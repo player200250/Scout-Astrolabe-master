@@ -14,7 +14,7 @@ import path from 'path';
 import os from 'os';
 import readline from 'readline';
 
-const SERVER_INFO = { name: 'scout-astrolabe', version: '1.1.0' };
+const SERVER_INFO = { name: 'scout-astrolabe', version: '1.2.0' };
 const FALLBACK_PROTOCOL = '2025-06-18';
 const ENDPOINT_FILE = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), 'Scout-Astrolabe', 'mcp-endpoint.json');
 const NOT_RUNNING = 'Scout Astrolabe 沒有開，或托盤選單裡「允許 Claude Code 連線」沒有勾。請使用者打開後再試。';
@@ -86,6 +86,46 @@ const TOOLS = [
     name: 'trash_card',
     description: '把一張卡移到垃圾桶（使用者可從垃圾桶還原；不提供永久刪除）。boardId／cardId 從 read_board 或 search_cards 取得。',
     inputSchema: { type: 'object', properties: { boardId: id, cardId: id }, required: ['boardId', 'cardId'] },
+  },
+  {
+    name: 'add_todo_card',
+    description: '在白板建一張真正的待辦卡（能打勾、有到期日、會出現在任務中心與行事曆）。boardId 不給就放收件匣；不能寫進日誌白板和主頁。卡片放在既有內容旁的空位。回傳 boardId、cardId 與每一項的 todoId，可接著用 set_todo_checked／set_todo_due。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', description: '選填，不給＝收件匣' },
+        title: { type: 'string', description: '選填，卡片標題，最多 200 字' },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          description: '1–50 項',
+          items: {
+            type: 'object',
+            properties: {
+              text: { type: 'string', description: '項目文字，最多 500 字' },
+              dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' },
+            },
+            required: ['text'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'add_todo_item',
+    description: '在既有待辦卡的最後面追加一項（只能用在待辦卡；不會改動或刪除原有項目）。回傳新項目的 todoId。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: id,
+        cardId: id,
+        text: { type: 'string', description: '項目文字，最多 500 字' },
+        dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' },
+      },
+      required: ['boardId', 'cardId', 'text'],
+    },
   },
 ];
 
