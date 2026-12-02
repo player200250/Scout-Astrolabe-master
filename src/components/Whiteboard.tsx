@@ -10,6 +10,7 @@ import { WhiteboardTools } from './WhiteboardTools'
 import { Dashboard } from './Dashboard'
 import { ErrorBoundary } from './ErrorBoundary'
 import { useIsDark } from '../theme/ThemeContext'
+import { stagedVisibility } from '../utils/staging'
 
 // tldraw 預設從 cdn.tldraw.com 抓字型、圖示、翻譯檔（v1.8.4 測試報告 P1-1）：
 // 斷網又沒有快取時，翻譯檔抓不到變成 unhandledrejection，整個 App 被錯誤畫面蓋掉。
@@ -110,7 +111,7 @@ export function Whiteboard({
             >
                 <BacklinksContext.Provider value={backlinksValue}>
                     <BoardsContext.Provider value={boardInfos}>
-                        <Tldraw hideUi={true} assetUrls={TLDRAW_ASSET_URLS} tools={customTools} shapeUtils={[CardShapeUtil, CustomFrameShapeUtil]}>
+                        <Tldraw hideUi={true} assetUrls={TLDRAW_ASSET_URLS} tools={customTools} shapeUtils={[CardShapeUtil, CustomFrameShapeUtil]} getShapeVisibility={stagedVisibility}>
                             <ThemeSync />
                             <WhiteboardTools
                                 board={board}

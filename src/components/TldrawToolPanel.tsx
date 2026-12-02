@@ -5,6 +5,7 @@ import type { TLDefaultColorStyle, TLDefaultSizeStyle, TLShapeId } from "tldraw"
 import { useSnapMode } from "../hooks/useSnapMode"
 import { resolveTidyTargets, TIDY_GAP } from "../utils/snapPref"
 import { showToast } from "../utils/toast"
+import { planToolbar } from "../utils/toolbarLayout"
 import { GeoShapeGeoStyle } from "@tldraw/tlschema"
 import type { TLGeoShapeGeoStyle } from "@tldraw/tlschema"
 import type { CardType } from "./card-shape/type/CardShape"
@@ -200,7 +201,8 @@ export interface CardCreators {
 function Tooltip({ label }: { label: string }) {
     return (
         <div style={{
-            position: 'absolute', left: 44, top: '50%', transform: 'translateY(-50%)',
+            // 工具列在畫面下方，提示一律往上冒
+            position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
             background: '#1a1a1a', color: 'white', fontSize: 12,
             padding: '4px 8px', borderRadius: 6, whiteSpace: 'nowrap',
             pointerEvents: 'none', zIndex: Z_MODAL,
@@ -208,10 +210,10 @@ function Tooltip({ label }: { label: string }) {
         }}>
             {label}
             <div style={{
-                position: 'absolute', left: -4, top: '50%', transform: 'translateY(-50%)',
+                position: 'absolute', bottom: -4, left: '50%', transform: 'translateX(-50%)',
                 width: 0, height: 0,
-                borderTop: '4px solid transparent', borderBottom: '4px solid transparent',
-                borderRight: '4px solid #1a1a1a',
+                borderLeft: '4px solid transparent', borderRight: '4px solid transparent',
+                borderTop: '4px solid #1a1a1a',
             }} />
         </div>
     )
@@ -270,7 +272,7 @@ function TableCardButton({
             {hovered && !open && !dragging && <Tooltip label="表格卡片" />}
             {open && (
                 <div style={{
-                    position: 'absolute', left: 44, top: 0,
+                    position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
                     background: panelBg, borderRadius: 10,
                     boxShadow: T.shadowLg,
                     border: `1px solid ${panelBorder}`,
@@ -455,7 +457,7 @@ function AlignSubmenu({ onAlign, onTidy, alignMenuBg, alignMenuBorder, btnHover 
 
             {open && (
                 <div style={{
-                    position: 'absolute', left: 44, top: 0,
+                    position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
                     background: menuBg, borderRadius: 10,
                     boxShadow: T.shadowMd,
                     border: `1px solid ${menuBorder}`, padding: 6,
@@ -560,7 +562,7 @@ function DrawButton({
 
             {isOpen && (
                 <div style={{
-                    position: 'absolute', left: 44, top: 0,
+                    position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
                     background: panelBg, borderRadius: 12,
                     boxShadow: T.shadowLg,
                     border: `1px solid ${panelBorder}`,
@@ -670,7 +672,7 @@ function EraserButton({
 
             {isOpen && (
                 <div style={{
-                    position: 'absolute', left: 44, top: 0,
+                    position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
                     background: panelBg, borderRadius: 12,
                     boxShadow: T.shadowLg,
                     border: `1px solid ${panelBorder}`,
@@ -759,7 +761,7 @@ function HighlightButton({
 
             {isOpen && (
                 <div style={{
-                    position: 'absolute', left: 44, top: 0,
+                    position: 'absolute', bottom: 44, left: '50%', transform: 'translateX(-50%)',
                     background: panelBg, borderRadius: 12,
                     boxShadow: T.shadowLg,
                     border: `1px solid ${panelBorder}`,
@@ -796,17 +798,32 @@ function HighlightButton({
 ================================================ */
 export default function TldrawToolPanel({
     createTextCard, createTodoCard, createLinkCard,
-    createBoardCard, createColumnCard, createHeadingCard, createStickyCard, createTableCard, createColorCard, createFileCard, openImageInput, 
-}: CardCreators) {
+    createBoardCard, createColumnCard, createHeadingCard, createStickyCard, createTableCard, createColorCard, createFileCard, openImageInput,
+    leftInset = 0,
+}: CardCreators & {
+    /** 左側被暫存區佔掉的寬度；工具列在剩下的畫布寬度裡置中 */
+    leftInset?: number
+}) {
     const editor = useEditor()
     const currentTool = editor.getCurrentToolId()
     const setTool = (tool: string) => editor.setCurrentTool(tool)
     const { snap, toggle: toggleSnap } = useSnapMode(editor)
     const draggingCardType = useRef<string | null>(null)
     const toolbarRef = useRef<HTMLDivElement>(null)
+    const laneRef = useRef<HTMLDivElement>(null)
+
+    /* ── 可用寬度：放不下的按鈕收進「⋯ 更多」 ── */
+    const [laneWidth, setLaneWidth] = useState(Infinity)
+    useEffect(() => {
+        const el = laneRef.current
+        if (!el) return
+        const ro = new ResizeObserver(([entry]) => setLaneWidth(entry.contentRect.width))
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [])
 
     /* ── 面板狀態 ── */
-    const [openPanel, setOpenPanel]           = useState<'draw' | 'eraser' | 'highlight' | null>(null)
+    const [openPanel, setOpenPanel]           = useState<'draw' | 'eraser' | 'highlight' | 'more' | null>(null)
     const [drawColor, setDrawColor]           = useState<TLDefaultColorStyle>('black')
     const [drawSize, setDrawSize]             = useState<TLDefaultSizeStyle>('m')
     const [eraserSize, setEraserSize]         = useState<TLDefaultSizeStyle>('m')
@@ -969,89 +986,153 @@ export default function TldrawToolPanel({
 
     const shared = {  btnHover, btnActive, btnColor, btnActiveColor }
 
+    /* ── 工具清單 ──
+       每顆按鈕一個 key；`menu` 是它收進「⋯ 更多」時那一列的長相（只有單擊就完成的按鈕才有，
+       帶子選單的筆刷／螢光筆／橡皮擦／表格／對齊永遠留在列上，不收）。 */
+    type Tool = { key: string; group: 'card' | 'draw' | 'arrange'; node: ReactNode; menu?: { icon: ReactNode; label: string; onClick: () => void; active?: boolean } }
+    const cardBtn = (key: string, icon: ReactNode, label: string, cardType: CardType | 'column', onClick: () => void): Tool => ({
+        key, group: 'card',
+        node: <DraggableCardButton icon={icon} label={`${label}（拖曳或點擊）`} cardType={cardType} onClick={onClick} btnHover={btnHover} onDragStart={() => { draggingCardType.current = cardType }} onDragEnd={() => {}} />,
+        menu: { icon, label, onClick },
+    })
+    const toolBtn = (key: string, icon: ReactNode, label: string, onClick: () => void, isActive: boolean, group: Tool['group'] = 'draw'): Tool => ({
+        key, group,
+        node: <SidebarButton icon={icon} label={label} onClick={onClick} isActive={isActive} {...shared} />,
+        menu: { icon, label, onClick, active: isActive },
+    })
+    const pickTool = (tool: string) => () => { setTool(tool); setOpenPanel(null) }
+    const tools: Tool[] = [
+        // 卡片工具（左半）
+        cardBtn('text', IcoTextCard, '文字卡片', 'text', createTextCard),
+        cardBtn('image', IcoImageCard, '圖片卡片', 'image', openImageInput),
+        cardBtn('todo', IcoTodoCard, '待辦卡片', 'todo', createTodoCard),
+        cardBtn('link', IcoLinkCard, '連結卡片', 'link', createLinkCard),
+        cardBtn('board', IcoBoardCard, '新白板', 'board', createBoardCard),
+        cardBtn('column', IcoColumnCard, '欄位分組', 'column', createColumnCard),
+        cardBtn('heading', IcoHeadingCard, '標題卡片', 'heading', createHeadingCard),
+        cardBtn('sticky', IcoStickyCard, '便利貼', 'sticky', createStickyCard),
+        { key: 'table', group: 'card', node: <TableCardButton createTableCard={createTableCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'table' }} onDragEnd={() => {}} /> },
+        cardBtn('color', IcoColorCard, '顏色樣本', 'color', createColorCard),
+        ...(createFileCard && canAttachFile() ? [{
+            key: 'file', group: 'card' as const,
+            node: <DraggableCardButton icon={IcoFileCard} label="上傳檔案（點擊）" cardType="file" onClick={createFileCard} btnHover={btnHover} onDragStart={() => {}} onDragEnd={() => {}} />,
+            menu: { icon: IcoFileCard, label: '上傳檔案', onClick: createFileCard },
+        }] : []),
+        // 繪圖工具（右半）
+        toolBtn('select', IcoSelect, '選取', pickTool('select'), currentTool === 'select'),
+        toolBtn('hand', IcoHand, '手（平移）', pickTool('hand'), currentTool === 'hand'),
+        { key: 'draw', group: 'draw', node: <DrawButton isOpen={openPanel === 'draw'} onToggle={handleDrawToggle} drawColor={drawColor} drawSize={drawSize} onColorChange={handleColorChange} onSizeChange={handleDrawSizeChange} isActive={currentTool === 'draw'} {...shared} /> },
+        { key: 'highlight', group: 'draw', node: <HighlightButton isOpen={openPanel === 'highlight'} onToggle={handleHighlightToggle} highlightSize={highlightSize} onSizeChange={handleHighlightSizeChange} isActive={currentTool === 'highlight'} {...shared} /> },
+        { key: 'eraser', group: 'draw', node: <EraserButton isOpen={openPanel === 'eraser'} onToggle={handleEraserToggle} eraserSize={eraserSize} onSizeChange={handleEraserSizeChange} isActive={currentTool === 'eraser'} {...shared} /> },
+        toolBtn('line', IcoLine, '直線', pickTool('line'), currentTool === 'line'),
+        toolBtn('rect', IcoRect, '矩形', () => setGeoTool('rectangle'), currentTool === 'geo' && activeGeo === 'rectangle'),
+        toolBtn('circle', IcoCircle, '圓形', () => setGeoTool('ellipse'), currentTool === 'geo' && activeGeo === 'ellipse'),
+        toolBtn('triangle', IcoTriangle, '三角形', () => setGeoTool('triangle'), currentTool === 'geo' && activeGeo === 'triangle'),
+        toolBtn('arrow', IcoArrow, '箭頭', pickTool('arrow'), currentTool === 'arrow'),
+        // 排列（對齊＋磁吸）
+        { key: 'align', group: 'arrange', node: <AlignSubmenu onAlign={alignSelected} onTidy={tidySelected} alignMenuBg={alignMenuBg} alignMenuBorder={alignMenuBorder} btnHover={btnHover} /> },
+        // 吸附本身是 tldraw editor 層做的，這顆只是把它的 isSnapMode 偏好露出來（hideUi 讓 tldraw 自己的偏好選單碰不到）
+        toolBtn('snap', <Icon name="snap" size="md" />, snap ? '磁吸：開（點擊關閉）' : '磁吸：關（點擊開啟）', toggleSnap, snap, 'arrange'),
+    ]
+
+    const { visible, overflow } = planToolbar(
+        tools.map(t => t.key), TOOLBAR_HIDE_ORDER,
+        laneWidth - TOOLBAR_SIDE_MARGIN * 2,
+        { slot: TOOLBAR_SLOT, fixed: TOOLBAR_FIXED, more: TOOLBAR_SLOT },
+    )
+    const shown = new Set(visible)
+    const groups: Tool['group'][] = ['card', 'draw', 'arrange']
+    const overflowTools = tools.filter(t => overflow.includes(t.key))
+    const divider = <div style={{ width: 1, height: 24, background: dividerColor, margin: '0 6px', flexShrink: 0 }} />
+
     return (
-        <>
+        // 外層「跑道」：佔滿暫存區右邊到畫布右緣，只用來量寬度與置中，本身不擋滑鼠
+        <div
+            ref={laneRef}
+            style={{
+                position: 'absolute', left: leftInset, right: 0, bottom: 16,
+                display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: Z_TOOL_SUBMENU,
+            }}
+        >
             <div
                 ref={toolbarRef}
+                role="toolbar"
+                aria-label="白板工具"
                 style={{
-                    position: 'absolute', top: 12, left: 12,
-                    display: 'flex', flexDirection: 'column', gap: 2,
+                    display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 2,
+                    flexWrap: 'nowrap',
                     background: panelBg,
                     backdropFilter: 'blur(12px)',
-                    borderRadius: 12,
-                    padding: '12px 6px',
-                    width: 48,
+                    borderRadius: 14,
+                    padding: TOOLBAR_PADDING,
                     boxSizing: 'border-box',
                     boxShadow: T.shadowPanel,
                     border: panelBorder,
-                    pointerEvents: 'auto', zIndex: Z_TOOL_SUBMENU,
+                    pointerEvents: 'auto',
                 }}
                 onDragOver={(e) => e.preventDefault()}
             >
-                {/* ── 卡片工具組 ── */}
-                <DraggableCardButton icon={IcoTextCard}   label="文字卡片（拖曳或點擊）" cardType="text"   onClick={createTextCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'text' }}   onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoImageCard}  label="圖片卡片（拖曳或點擊）" cardType="image"  onClick={openImageInput} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'image' }}  onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoTodoCard}   label="待辦卡片（拖曳或點擊）" cardType="todo"   onClick={createTodoCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'todo' }}   onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoLinkCard}   label="連結卡片（拖曳或點擊）" cardType="link"   onClick={createLinkCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'link' }}   onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoBoardCard}  label="新白板（拖曳或點擊）"   cardType="board"  onClick={createBoardCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'board' }}  onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoColumnCard} label="欄位分組（拖曳或點擊）" cardType="column" onClick={createColumnCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'column' }} onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoHeadingCard} label="標題卡片（拖曳或點擊）" cardType="heading" onClick={createHeadingCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'heading' }} onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoStickyCard} label="便利貼（拖曳或點擊）" cardType="sticky" onClick={createStickyCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'sticky' }} onDragEnd={() => {}} />
-                <TableCardButton createTableCard={createTableCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'table' }} onDragEnd={() => {}} />
-                <DraggableCardButton icon={IcoColorCard} label="顏色樣本（拖曳或點擊）" cardType="color" onClick={createColorCard} btnHover={btnHover} onDragStart={() => { draggingCardType.current = 'color' }} onDragEnd={() => {}} />
-                {createFileCard && canAttachFile() && (
-                    <DraggableCardButton icon={IcoFileCard} label="上傳檔案（點擊）" cardType="file" onClick={createFileCard} btnHover={btnHover} onDragStart={() => {}} onDragEnd={() => {}} />
+                {groups.map((g, i) => (
+                    <div key={g} style={{ display: 'contents' }}>
+                        {i > 0 && divider}
+                        {tools.filter(t => t.group === g && shown.has(t.key)).map(t => <div key={t.key} style={{ display: 'contents' }}>{t.node}</div>)}
+                    </div>
+                ))}
+
+                {overflowTools.length > 0 && (
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                        <SidebarButton
+                            icon={<span style={{ fontSize: 16, lineHeight: 1, letterSpacing: 1 }}>⋯</span>}
+                            label={`更多工具（${overflowTools.length}）`}
+                            onClick={() => setOpenPanel(p => p === 'more' ? null : 'more')}
+                            isActive={openPanel === 'more' || overflowTools.some(t => t.menu?.active)}
+                            {...shared}
+                        />
+                        {openPanel === 'more' && (
+                            <div role="menu" aria-label="更多工具" style={{
+                                position: 'absolute', bottom: 44, right: 0,
+                                background: alignMenuBg, borderRadius: 10,
+                                boxShadow: T.shadowLg, border: `1px solid ${alignMenuBorder}`,
+                                padding: '4px 0', zIndex: Z_MODAL, minWidth: 160,
+                            }}>
+                                {overflowTools.map(t => t.menu && (
+                                    <button
+                                        key={t.key}
+                                        role="menuitem"
+                                        onClick={() => { t.menu!.onClick(); setOpenPanel(null) }}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+                                            padding: '7px 14px', border: 'none', cursor: 'pointer', fontSize: 13, textAlign: 'left',
+                                            background: t.menu.active ? btnActive : 'transparent',
+                                            color: t.menu.active ? btnActiveColor : T.textPrimary,
+                                        }}
+                                        onMouseEnter={e => { if (!t.menu!.active) e.currentTarget.style.background = btnHover }}
+                                        onMouseLeave={e => { if (!t.menu!.active) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        <span style={{ display: 'inline-flex', width: 16, color: T.textSecondary }}>{t.menu.icon}</span>
+                                        {t.menu.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 )}
-
-                <div style={{ height: 1, background: dividerColor, margin: '6px 0' }} />
-
-                {/* ── 繪圖工具組 ── */}
-                <SidebarButton icon={IcoSelect} label="選取"    onClick={() => { setTool('select'); setOpenPanel(null) }} isActive={currentTool === 'select'} {...shared} />
-                <SidebarButton icon={IcoHand}   label="手（平移）" onClick={() => { setTool('hand');   setOpenPanel(null) }} isActive={currentTool === 'hand'}   {...shared} />
-
-                <DrawButton
-                    isOpen={openPanel === 'draw'} onToggle={handleDrawToggle}
-                    drawColor={drawColor} drawSize={drawSize}
-                    onColorChange={handleColorChange} onSizeChange={handleDrawSizeChange}
-                    isActive={currentTool === 'draw'} {...shared}
-                />
-                <HighlightButton
-                    isOpen={openPanel === 'highlight'} onToggle={handleHighlightToggle}
-                    highlightSize={highlightSize} onSizeChange={handleHighlightSizeChange}
-                    isActive={currentTool === 'highlight'} {...shared}
-                />
-                <EraserButton
-                    isOpen={openPanel === 'eraser'} onToggle={handleEraserToggle}
-                    eraserSize={eraserSize} onSizeChange={handleEraserSizeChange}
-                    isActive={currentTool === 'eraser'} {...shared}
-                />
-
-                <SidebarButton icon={IcoLine}     label="直線"   onClick={() => { setTool('line');  setOpenPanel(null) }} isActive={currentTool === 'line'}                              {...shared} />
-                <SidebarButton icon={IcoRect}     label="矩形"   onClick={() => setGeoTool('rectangle')}                  isActive={currentTool === 'geo' && activeGeo === 'rectangle'} {...shared} />
-                <SidebarButton icon={IcoCircle}   label="圓形"   onClick={() => setGeoTool('ellipse')}                    isActive={currentTool === 'geo' && activeGeo === 'ellipse'}   {...shared} />
-                <SidebarButton icon={IcoTriangle} label="三角形" onClick={() => setGeoTool('triangle')}                   isActive={currentTool === 'geo' && activeGeo === 'triangle'}  {...shared} />
-                <SidebarButton icon={IcoArrow}    label="箭頭"   onClick={() => { setTool('arrow'); setOpenPanel(null) }} isActive={currentTool === 'arrow'}                             {...shared} />
-
-                <div style={{ height: 1, background: dividerColor, margin: '6px 0' }} />
-
-                {/* ── 對齊工具 ── */}
-                <AlignSubmenu
-                    onAlign={alignSelected}
-                    onTidy={tidySelected}
-                    alignMenuBg={alignMenuBg} alignMenuBorder={alignMenuBorder} btnHover={btnHover}
-                />
-
-                {/* ── 磁吸開關 ──
-                    吸附本身是 tldraw editor 層做的，這顆只是把它的 isSnapMode 偏好
-                    露出來（hideUi 讓 tldraw 自己的偏好選單碰不到）。 */}
-                <SidebarButton
-                    icon={<Icon name="snap" size="md" />}
-                    label={snap ? '磁吸：開（點擊關閉）' : '磁吸：關（點擊開啟）'}
-                    onClick={toggleSnap}
-                    isActive={snap}
-                    {...shared}
-                />
             </div>
-        </>
+        </div>
     )
 }
+
+/* ─── 下方工具列的尺寸（planToolbar 用；改按鈕大小時一起改） ─── */
+const TOOLBAR_PADDING = 6
+/** 一顆按鈕佔的寬度：36px 按鈕＋2px 間距 */
+const TOOLBAR_SLOT = 38
+/** 不隨按鈕數變的寬度：左右 padding 12＋邊框 2＋兩條分隔線各 13 */
+const TOOLBAR_FIXED = TOOLBAR_PADDING * 2 + 2 + 13 * 2
+/** 工具列離跑道左右邊緣至少留多少 */
+const TOOLBAR_SIDE_MARGIN = 12
+/**
+ * 寬度不夠時依序收進「⋯ 更多」的按鈕（先收的排前面）。不在清單裡的永遠留在列上：
+ * 選取、文字、待辦，以及帶子選單的筆刷／螢光筆／橡皮擦／表格／對齊（全收時 8 顆＋「⋯」＝382px）。
+ * 視窗寬 1024、暫存區展開時跑道剩 532px，可放 11 顆＋「⋯」。
+ */
+const TOOLBAR_HIDE_ORDER = ['file', 'color', 'board', 'sticky', 'snap', 'triangle', 'circle', 'heading', 'column', 'line', 'arrow', 'rect', 'link', 'image', 'hand']

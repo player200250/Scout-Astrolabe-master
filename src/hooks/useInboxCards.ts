@@ -7,6 +7,7 @@ import { getSnapshotStore, withUpdatedStore, toMutableSnapshot, toTLEditorSnapsh
 import { ensurePageScaffold, nextAppendX, gridLayout } from '../utils/snapshotCards'
 import { appendQuickCaptureCard } from '../utils/quickCaptureCard'
 import { emitAppEvent } from '../utils/appEvents'
+import { stageMeta } from '../utils/staging'
 
 /** useInboxCards 需共用的核心 board state（由 useBoardManager 傳入） */
 export interface InboxCardsSharedState {
@@ -19,8 +20,8 @@ export interface InboxCardsSharedState {
  * - handleAddCardToInbox：更新 inbox snapshot（供非 inbox 板算 inboxCardCount）＋ 發 quick-capture-card
  *   事件（供 inbox 板 editor 即時顯示）。
  * - handleMoveCardsToBoard：從來源板（sourceBoardId，省略則預設收件匣）移除一或多張 shape、
- *   以網格排列附加至目標白板既有內容右側（近正方形、避免長龍與重疊），逐張發 delete-shape-from-editor 事件。
- *   來源板即當前 active editor 顯示的板，故可泛用於任意白板（非僅收件匣）。
+ *   送進目標白板的**暫存區**（meta.staged，見 utils/staging.ts），逐張發 delete-shape-from-editor 事件；
+ *   目標板若正開著，發 add-staged-shapes-to-editor 讓它的暫存區即時出現。可泛用於任意白板。
  * - handleMoveCardToBoard：單卡版，委派給 handleMoveCardsToBoard（保留既有 API、預設 inbox 來源）。
  * - handleUpdateInboxCardProps：在編輯器外 patch 收件匣某卡的 props（Inbox Triage 標任務/優先序用），
  *   同時發 update-shape-props-in-editor 事件讓已掛載的 editor 跟上。
@@ -56,6 +57,7 @@ export function useInboxCards(state: InboxCardsSharedState) {
         // Compute updated target (shapes appended, laid out as a grid — D6：避免一路往右排成長龍)
         const targetBoard = boards.find(b => b.id === targetBoardId)
         let updatedTarget: BoardRecord | null = null
+        const stagedShapes: unknown[] = []
         if (targetBoard) {
             const snap = toMutableSnapshot(targetBoard.snapshot)
             const st = snap.document.store
@@ -66,8 +68,13 @@ export function useInboxCards(state: InboxCardsSharedState) {
                 h: (shape as { props?: { h?: number } }).props?.h ?? 180,
             }))
             const positions = gridLayout(dims, nextAppendX(st), 100)
+            // 送進目標板的「暫存區」（meta.staged）：畫布上看不到，等使用者從左側面板拖上去。
+            // 座標仍照網格給，只是備用（放上白板時會重新決定位置）。
+            const now = Date.now()
             moving.forEach(({ id, shape }, i) => {
-                st[id] = { ...structuredClone(shape), parentId: pageId, x: positions[i].x, y: positions[i].y }
+                const clone = structuredClone(shape)
+                st[id] = { ...clone, parentId: pageId, x: positions[i].x, y: positions[i].y, meta: stageMeta(clone.meta as Record<string, unknown> | undefined, sourceBoard.name, now) }
+                stagedShapes.push(st[id])
             })
             updatedTarget = { ...targetBoard, snapshot: toTLEditorSnapshot(snap), updatedAt: Date.now() }
             saveBoard(updatedTarget)
@@ -79,8 +86,10 @@ export function useInboxCards(state: InboxCardsSharedState) {
             return b
         }))
 
-        // 來源板就是當前 active editor 顯示的板，逐張通知 editor 即時移除
-        for (const { id } of moving) emitAppEvent('delete-shape-from-editor', { shapeId: id })
+        // 來源板若正開著，逐張通知 editor 即時移除；目標板若正開著，讓它的暫存區即時出現這幾張。
+        // 兩個事件都帶 boardId，只有對應那塊板的 editor 會動手。
+        for (const { id } of moving) emitAppEvent('delete-shape-from-editor', { shapeId: id, boardId: sourceBoard.id })
+        if (updatedTarget) emitAppEvent('add-staged-shapes-to-editor', { boardId: targetBoardId, shapes: stagedShapes })
     }, [boards, setBoards])
 
     const handleMoveCardToBoard = useCallback(
