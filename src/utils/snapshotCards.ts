@@ -1,4 +1,6 @@
+import type { TLEditorSnapshot } from 'tldraw'
 import type { TLSnapshotStore } from './snapshot'
+import { toMutableSnapshot, toTLEditorSnapshot } from './snapshot'
 
 /**
  * tldraw snapshot store 的卡片附加樣板。
@@ -87,4 +89,19 @@ export function nextGridSlot(
         x: startX + (count % cols) * cellW,
         y: startY + Math.floor(count / cols) * cellH,
     }
+}
+
+/**
+ * 把垃圾桶裡存的整筆 shape 放回 snapshot（MCP 的 restore_card）。回新 snapshot，不改傳入的。
+ * 原本的父層（頁面、框架）已經不在的話改掛到頁面上，免得 tldraw 載入時因找不到父層而丟掉它。
+ */
+export function insertRestoredShape(snapshot: TLEditorSnapshot | null, shapeData: unknown): TLEditorSnapshot | null {
+    const shape = shapeData as { id?: unknown; typeName?: unknown; parentId?: unknown } | null
+    if (!shape || typeof shape.id !== 'string' || shape.typeName !== 'shape') return null
+    const snap = toMutableSnapshot(snapshot)
+    const st = snap.document.store
+    const pageId = ensurePageScaffold(st)
+    const parentId = typeof shape.parentId === 'string' && st[shape.parentId] ? shape.parentId : pageId
+    st[shape.id] = { ...structuredClone(shape), parentId } as TLSnapshotStore[string]
+    return toTLEditorSnapshot(snap)
 }

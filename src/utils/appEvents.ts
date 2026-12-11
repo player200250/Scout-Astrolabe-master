@@ -50,7 +50,8 @@ export interface AppEventPayloads {
     'permanent-delete-shape': { shapeId: string; boardId: string }
 
     /** 從垃圾桶還原一張卡片，通知白板重新建立 shape */
-    'restore-deleted-card': DeletedCardRecord
+    /** clearHistory：建完清掉復原紀錄（MCP restore_card：不然 Ctrl+Z 會把剛救回的卡再刪掉，而且這次不進垃圾桶） */
+    'restore-deleted-card': DeletedCardRecord & { clearHistory?: boolean }
 
     /** 雙擊白板卡片，切換到對應白板 */
     'board-card-enter': { linkedBoardId: string }
@@ -59,10 +60,10 @@ export interface AppEventPayloads {
     'text-card-edit': { shapeId: string }
 
     /** 將卡片移動到 Inbox 後，從原白板刪除該 shape */
-    'delete-shape-from-editor': { shapeId: string; /** 給了就只有這塊板的 editor 動手 */ boardId?: string }
+    'delete-shape-from-editor': { shapeId: string; /** 給了就只有這塊板的 editor 動手 */ boardId?: string; /** 做完清掉復原紀錄（MCP move_card） */ clearHistory?: boolean }
 
     /** 卡片送進某塊白板的暫存區；那塊板正開著的話，editor 即時建出這幾張（meta.staged，畫布上看不到） */
-    'add-staged-shapes-to-editor': { boardId: string; shapes: unknown[] }
+    'add-staged-shapes-to-editor': { boardId: string; shapes: unknown[]; /** 做完清掉復原紀錄（MCP move_card） */ clearHistory?: boolean }
 
     /**
      * 在編輯器外改動卡片屬性（Inbox Triage）後，同步套用到白板 editor。

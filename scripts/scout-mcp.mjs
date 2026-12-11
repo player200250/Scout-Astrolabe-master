@@ -14,7 +14,7 @@ import path from 'path';
 import os from 'os';
 import readline from 'readline';
 
-const SERVER_INFO = { name: 'scout-astrolabe', version: '1.2.0' };
+const SERVER_INFO = { name: 'scout-astrolabe', version: '1.3.0' };
 const FALLBACK_PROTOCOL = '2025-06-18';
 const ENDPOINT_FILE = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), 'Scout-Astrolabe', 'mcp-endpoint.json');
 const NOT_RUNNING = 'Scout Astrolabe 沒有開，或托盤選單裡「允許 Claude Code 連線」沒有勾。請使用者打開後再試。';
@@ -125,6 +125,50 @@ const TOOLS = [
         dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' },
       },
       required: ['boardId', 'cardId', 'text'],
+    },
+  },
+  {
+    name: 'update_card',
+    description: '改既有卡片的文字。只能用在文字卡、便利貼、標題卡、待辦卡（改的是待辦卡的標題，項目請用 set_todo_*／add_todo_item）；日記卡請用 write_journal，其他型別會回錯誤。text 是純文字：文字卡的換行會分段，但原有的粗體、清單等格式會變成一般段落（[[連結]] 是純文字，照寫就會保留）——要保留就用 mode: "append" 接在後面，或先用 read_card 讀過再決定。標題卡與待辦卡標題是單行（換行會變空白，最多 200 字）。mode：replace＝整段換掉（預設）、append＝接在後面。開著的白板會即時更新，使用者可按 Ctrl+Z 復原。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: id,
+        cardId: id,
+        text: { type: 'string', description: '新的內容（純文字），最多 5000 字' },
+        mode: { type: 'string', enum: ['replace', 'append'], description: '預設 replace' },
+      },
+      required: ['boardId', 'cardId', 'text'],
+    },
+  },
+  {
+    name: 'move_card',
+    description: '把一張卡從一塊白板搬到另一塊（例如整理收件匣）。卡片 id 不變，會放進目標白板的「暫存區」（畫布左側面板），使用者打開那塊板再拖上畫布——同手動「移到白板」；搬回收件匣則直接放上畫布（收件匣沒有暫存區）。目標不能是資料夾、垃圾桶裡的板、主頁、日誌白板或已封存的板；日記卡不能搬。搬完那兩塊板若正開著，它們的 Ctrl+Z 紀錄會清掉（避免復原後變成兩份）；要反悔就再呼叫一次搬回來。',
+    inputSchema: {
+      type: 'object',
+      properties: { cardId: id, fromBoardId: id, toBoardId: id },
+      required: ['cardId', 'fromBoardId', 'toBoardId'],
+    },
+  },
+  {
+    name: 'create_board',
+    description: '建一塊新的空白板（不會切換使用者正在看的白板）。名稱跟既有白板重複時會自動加編號，回傳實際名稱與 boardId，可接著用 add_todo_card／move_card 放卡。folder 可給資料夾名稱或 id；找不到不會自動建資料夾，會回錯誤並列出現有資料夾。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '白板名稱，最多 100 字' },
+        folder: { type: 'string', description: '選填，資料夾名稱或 id；不給＝不放資料夾' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'restore_card',
+    description: '把垃圾桶裡的一張卡放回它原本的白板（trash_card 的反悔）。cardId 就是丟進垃圾桶前的 cardId；同一張卡丟過不只一次時還原最新那次，給 boardId 可限定從哪塊板丟的。原白板也在垃圾桶的話會回錯誤（請使用者先還原白板）。白板正開著時卡會立刻出現。',
+    inputSchema: {
+      type: 'object',
+      properties: { cardId: id, boardId: { type: 'string', description: '選填，原本所在的白板 id' } },
+      required: ['cardId'],
     },
   },
 ];

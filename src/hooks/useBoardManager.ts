@@ -10,7 +10,8 @@ import {
 } from '../utils/snapshot'
 import { saveCardToTrash, getCardPreview, purgeTrashedCards } from '../utils/trashUtils'
 import { cleanupOrphanBoardCards, sanitizeBoards } from '../utils/boardSanitize'
-import { ensurePageScaffold, nextAppendX, lastShapeIndex } from '../utils/snapshotCards'
+import { ensurePageScaffold, nextAppendX, lastShapeIndex, insertRestoredShape } from '../utils/snapshotCards'
+import { planRestore } from '../utils/mcpTools'
 import { useAutoBackup } from './useAutoBackup'
 import { useImageMigration } from './useImageMigration'
 import { useSidebar } from './useSidebar'
@@ -22,6 +23,7 @@ import { useJournal } from './useJournal'
 import { useInboxCards } from './useInboxCards'
 import { useTags } from './useTags'
 import { useTodoEdits } from './useTodoEdits'
+import { useCardEdits } from './useCardEdits'
 import { useCloudSync } from './useCloudSync'
 import { showToast } from '../utils/toast'
 
@@ -57,6 +59,7 @@ export function useBoardManager() {
     } = useInboxCards({ boards, setBoards })
     const { handleRewriteTag } = useTags({ boards, setBoards })
     const { handleEditTodo, handleAddTodoCard, handleAddTodoItem } = useTodoEdits({ boards, setBoards })
+    const { handleUpdateCardText } = useCardEdits({ boards, setBoards })
     const { syncStatus } = useCloudSync({ setBoards, activeBoardId, setActiveBoardId, enabled: !loading })
 
     useEffect(() => {
@@ -288,6 +291,31 @@ export function useBoardManager() {
         return true
     }, [boards, recentlyTrashedShapeIds, refreshTrashCount])
 
+    /**
+     * 從垃圾桶把一張卡放回原本的白板（MCP 的 restore_card）。handleTrashCard 的反向：
+     * 先寫回 snapshot 與 state、再刪垃圾桶記錄——中途失敗的話卡還在垃圾桶，不會兩邊都沒有。
+     * 原白板正開著的話，發 restore-deleted-card 讓 editor 即時建出來（同垃圾桶面板的還原）。
+     * 回傳 { boardId, boardName } 或錯誤訊息字串。
+     */
+    const handleRestoreTrashedCard = useCallback(async (shapeId: string, boardId: string | null): Promise<{ boardId: string; boardName: string } | string> => {
+        const records: DeletedCardRecord[] = await db.table('deletedCards').where('shapeId').equals(shapeId).toArray()
+        const plan = planRestore(boards, records, shapeId, boardId)
+        if (!plan.ok) return plan.error
+        const record = records.find(r => r.id === plan.recordId)!
+        const board = boards.find(b => b.id === plan.boardId)!
+        const snapshot = insertRestoredShape(board.snapshot, record.shapeData)
+        if (!snapshot) return '垃圾桶裡這筆記錄的資料格式不對，無法還原'
+
+        const updated: BoardRecord = { ...board, snapshot, updatedAt: Date.now() }
+        await saveBoard(updated)
+        setBoards(prev => prev.map(b => b.id === board.id ? updated : b))
+        await db.table('deletedCards').delete(record.id)
+        // 帶 snapshot 裡那份（父層已校正），editor 建出來的才會跟存檔一致
+        emitAppEvent('restore-deleted-card', { ...record, shapeData: getSnapshotStore(snapshot)[shapeId], clearHistory: true })
+        emitAppEvent('trash-count-changed')   // 側邊欄計數與垃圾桶面板都聽這個
+        return { boardId: board.id, boardName: board.name }
+    }, [boards])
+
     const handleTrashInboxCard = useCallback(async (shapeId: string) => {
         const inbox = boards.find(b => b.isInbox)
         if (inbox) await handleTrashCard(inbox.id, shapeId)
@@ -371,13 +399,14 @@ export function useBoardManager() {
         handleAddCardToInbox, handleAddTodoToInbox,
         handleUpdateInboxCardProps,
         handleTrashInboxCard,
+        handleRestoreTrashedCard,
         handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder,
         handleSetFolder,
         handleDeleteFolder,
         handleRewriteTag,
-        handleEditTodo, handleAddTodoCard, handleAddTodoItem,
+        handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText,
         imageMigrating,
         migrateAllNow,
         syncStatus,

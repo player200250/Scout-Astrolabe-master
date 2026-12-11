@@ -1,6 +1,6 @@
 // src/utils/snapshotCards.test.ts
 import { describe, it, expect } from 'vitest'
-import { ensurePageScaffold, nextAppendX, lastShapeIndex, gridLayout, nextGridSlot } from './snapshotCards'
+import { ensurePageScaffold, nextAppendX, lastShapeIndex, gridLayout, nextGridSlot, insertRestoredShape } from './snapshotCards'
 import type { TLSnapshotStore } from './snapshot'
 
 const shape = (id: string, x: number, w: number, index?: string): TLSnapshotStore[string] => ({
@@ -147,5 +147,27 @@ describe('nextGridSlot', () => {
         }
         // 只 1 張 shape → 下一格為第 2 欄
         expect(nextGridSlot(store)).toEqual({ x: 100 + 280, y: 100 })
+    })
+})
+
+describe('insertRestoredShape', () => {
+    const shape = { typeName: 'shape', id: 'shape:r', type: 'card', x: 1, y: 2, parentId: 'page:page', props: { type: 'text' }, meta: {} }
+
+    it('放回 shape；原父層在就沿用', () => {
+        const snap = insertRestoredShape(null, shape)!
+        const st = (snap as unknown as { document: { store: Record<string, { parentId?: string }> } }).document.store
+        expect(st['shape:r']).toMatchObject({ id: 'shape:r', x: 1, parentId: 'page:page' })
+        expect(st['page:page']).toBeTruthy()
+    })
+
+    it('原父層（框架）不在了改掛頁面', () => {
+        const snap = insertRestoredShape(null, { ...shape, parentId: 'shape:frame-gone' })!
+        const st = (snap as unknown as { document: { store: Record<string, { parentId?: string }> } }).document.store
+        expect(st['shape:r'].parentId).toBe('page:page')
+    })
+
+    it('資料格式不對回 null', () => {
+        expect(insertRestoredShape(null, null)).toBeNull()
+        expect(insertRestoredShape(null, { id: 'x', typeName: 'page' })).toBeNull()
     })
 })

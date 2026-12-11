@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, planRestore, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -264,5 +264,152 @@ describe('到期日空字串對外回 null', () => {
         const rc = readCard(bs, 'b9', 'shape:rc') as { data: { todos: { dueDate: unknown }[] } }
         expect(rc.data.todos[0].dueDate).toBeNull()
         expect(listTodos(bs, 'all', '2026-12-02').items[0].dueDate).toBeNull()
+    })
+})
+
+describe('update_card', () => {
+    const cards = [board('b', '試玩', {
+        'shape:txt': { type: 'text', text: '<p><b>舊</b>內容</p>' },
+        'shape:st': { type: 'sticky', text: '第一行' },
+        'shape:h': { type: 'heading', text: '舊標題' },
+        'shape:td': { type: 'todo', text: '清單', todos: [{ id: 'a', text: '項目', checked: false }] },
+        'shape:j': { type: 'journal', text: '<p>日記</p>', journalDate: '2026-12-11' },
+        'shape:img': { type: 'image', text: '', image: 'x.png' },
+    }), board('gone', '舊板', { 'shape:z': { type: 'text', text: '' } }, { deletedAt: 1 })]
+
+    it('參數：mode 預設 replace、換行統一成 \\n', () => {
+        expect(parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'a\r\nb' }))
+            .toEqual({ tool: 'update_card', boardId: 'b', cardId: 'shape:txt', text: 'a\nb', mode: 'replace' })
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: '  ' })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'x'.repeat(5001) })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'x', mode: 'prepend' })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', text: 'x' })).toBe('string')
+    })
+
+    it('文字卡：純文字轉段落；append 接在原 HTML 後面', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:txt', '一\n<二>', 'replace')).toMatchObject({ ok: true, text: '<p>一</p><p>&lt;二&gt;</p>' })
+        expect(planCardUpdate(cards, 'b', 'shape:txt', '補', 'append')).toMatchObject({ ok: true, text: '<p><b>舊</b>內容</p><p>補</p>' })
+    })
+
+    it('便利貼存純文字、保留換行', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:st', '新\n內容', 'replace')).toMatchObject({ ok: true, text: '新\n內容' })
+        expect(planCardUpdate(cards, 'b', 'shape:st', '第二行', 'append')).toMatchObject({ ok: true, text: '第一行\n第二行' })
+    })
+
+    it('標題卡與待辦卡標題是單行，限 200 字', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:h', '新\n標題', 'replace')).toMatchObject({ ok: true, text: '新 標題' })
+        expect(planCardUpdate(cards, 'b', 'shape:td', '新清單', 'replace')).toMatchObject({ ok: true, type: 'todo', text: '新清單' })
+        expect(planCardUpdate(cards, 'b', 'shape:h', 'x'.repeat(201), 'replace').ok).toBe(false)
+    })
+
+    it('日記卡、其他型別、卡或白板不在都回錯誤', () => {
+        const err = (r: ReturnType<typeof planCardUpdate>) => r.ok ? '' : r.error
+        expect(err(planCardUpdate(cards, 'b', 'shape:j', 'x', 'replace'))).toContain('write_journal')
+        expect(err(planCardUpdate(cards, 'b', 'shape:img', 'x', 'replace'))).toContain('image')
+        expect(err(planCardUpdate(cards, 'b', 'shape:nope', 'x', 'replace'))).toContain('沒有卡片')
+        expect(err(planCardUpdate(cards, 'gone', 'shape:z', 'x', 'replace'))).toContain('找不到白板')
+    })
+})
+
+describe('move_card', () => {
+    const bs = [
+        board('inbox', '收件匣', { 'shape:n': { type: 'text', text: '' } }, { isInbox: true }),
+        board('b', '作品集', { 'shape:j': { type: 'journal', text: '' }, 'shape:t': { type: 'text', text: '' } }),
+        board('f', '求職', {}, { isFolder: true }),
+        board('home', '主頁', {}, { isHome: true }),
+        board('jr', '日誌', {}, { isJournal: true }),
+        board('arc', '舊案', {}, { status: 'archived' }),
+        board('gone', '刪掉的', {}, { deletedAt: 1 }),
+    ]
+    const check = (card: string, from: string, to: string) => checkMoveTarget(bs, card, from, to)
+
+    it('參數：三個 id 都要、來源目標不能相同', () => {
+        expect(parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a', toBoardId: 'b' })).toEqual({ tool: 'move_card', cardId: 'c', fromBoardId: 'a', toBoardId: 'b' })
+        expect(typeof parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a' })).toBe('string')
+        expect(typeof parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a', toBoardId: 'a' })).toBe('string')
+    })
+
+    it('收件匣 → 一般白板、一般白板 → 收件匣都可以', () => {
+        expect(check('shape:n', 'inbox', 'b')).toBeNull()
+        expect(check('shape:t', 'b', 'inbox')).toBeNull()
+    })
+
+    it('目標是資料夾、主頁、日誌板、封存、垃圾桶、不存在都擋', () => {
+        for (const [to, word] of [['f', '資料夾'], ['home', '主頁'], ['jr', '日誌'], ['arc', '封存'], ['gone', '垃圾桶'], ['nope', '找不到']]) {
+            expect(check('shape:n', 'inbox', to)).toContain(word)
+        }
+    })
+
+    it('來源不在、卡不在、日記卡都擋', () => {
+        expect(check('shape:n', 'gone', 'b')).toContain('來源')
+        expect(check('shape:x', 'inbox', 'b')).toContain('沒有卡片')
+        expect(check('shape:j', 'b', 'inbox')).toContain('日記卡')
+    })
+})
+
+describe('create_board', () => {
+    const bs = [
+        board('doc', '專案文件', {}),
+        board('fdoc', '專案文件', {}, { isFolder: true }),
+        board('f1', '求職', {}, { isFolder: true }),
+        board('f2', '求職', {}, { isFolder: true }),
+        board('fgone', '舊資料夾', {}, { isFolder: true, deletedAt: 1 }),
+    ]
+
+    it('參數：name 必填、最多 100 字；folder 選填', () => {
+        expect(parseMcpArgs('create_board', { name: ' 新板 ' })).toEqual({ tool: 'create_board', name: '新板', folder: null })
+        expect(parseMcpArgs('create_board', { name: '新板', folder: '求職' })).toEqual({ tool: 'create_board', name: '新板', folder: '求職' })
+        expect(typeof parseMcpArgs('create_board', {})).toBe('string')
+        expect(typeof parseMcpArgs('create_board', { name: 'x'.repeat(101) })).toBe('string')
+        expect(typeof parseMcpArgs('create_board', { name: '新板', folder: 3 })).toBe('string')
+    })
+
+    it('資料夾：不給＝null；id 優先；名稱只比資料夾（同名白板不算）', () => {
+        expect(resolveFolder(bs, null)).toEqual({ ok: true, folderId: null, folderName: null })
+        expect(resolveFolder(bs, 'f2')).toEqual({ ok: true, folderId: 'f2', folderName: '求職' })
+        expect(resolveFolder(bs, '專案文件')).toEqual({ ok: true, folderId: 'fdoc', folderName: '專案文件' })
+    })
+
+    it('同名資料夾要給 id；找不到不自動建、列出現有資料夾；垃圾桶裡的不算', () => {
+        const err = (r: ReturnType<typeof resolveFolder>) => r.ok ? '' : r.error
+        expect(err(resolveFolder(bs, '求職'))).toContain('f1、f2')
+        expect(err(resolveFolder(bs, '不存在'))).toContain('現有資料夾：專案文件、求職、求職')
+        expect(resolveFolder(bs, 'fgone').ok).toBe(false)
+        expect(resolveFolder(bs, 'doc').ok).toBe(false)
+    })
+})
+
+describe('restore_card', () => {
+    const bs = [
+        board('a', '作品集', { 'shape:here': { type: 'text', text: '' } }),
+        board('gone', '舊板', {}, { deletedAt: 1 }),
+    ]
+    const rec = (id: string, shapeId: string, boardId: string, deletedAt: number, boardName = boardId) => ({ id, shapeId, boardId, boardName, deletedAt })
+    const trashed = [
+        rec('r1', 'shape:x', 'a', 100),
+        rec('r2', 'shape:x', 'a', 200),
+        rec('r3', 'shape:y', 'gone', 100),
+        rec('r4', 'shape:z', 'vanished', 100, '消失的板'),
+        rec('r5', 'shape:here', 'a', 100),
+    ]
+    const err = (r: ReturnType<typeof planRestore>) => r.ok ? '' : r.error
+
+    it('參數：cardId 必填、boardId 選填', () => {
+        expect(parseMcpArgs('restore_card', { cardId: 'shape:x' })).toEqual({ tool: 'restore_card', cardId: 'shape:x', boardId: null })
+        expect(typeof parseMcpArgs('restore_card', {})).toBe('string')
+        expect(typeof parseMcpArgs('restore_card', { cardId: 'shape:x', boardId: 5 })).toBe('string')
+    })
+
+    it('丟過兩次取最新那筆，回原白板', () => {
+        expect(planRestore(bs, trashed, 'shape:x', null)).toEqual({ ok: true, recordId: 'r2', boardId: 'a', boardName: '作品集' })
+        expect(planRestore(bs, trashed, 'shape:x', 'a')).toMatchObject({ ok: true, recordId: 'r2' })
+    })
+
+    it('垃圾桶裡沒有、boardId 對不上、原白板在垃圾桶或不存在、卡已在板上都拒絕', () => {
+        expect(err(planRestore(bs, trashed, 'shape:nope', null))).toContain('垃圾桶裡沒有')
+        expect(err(planRestore(bs, trashed, 'shape:x', 'other'))).toContain('垃圾桶裡沒有')
+        expect(err(planRestore(bs, trashed, 'shape:y', null))).toContain('先從垃圾桶還原白板')
+        expect(err(planRestore(bs, trashed, 'shape:z', null))).toContain('消失的板')
+        expect(err(planRestore(bs, trashed, 'shape:here', null))).toContain('已經在白板')
     })
 })

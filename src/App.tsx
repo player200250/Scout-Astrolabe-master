@@ -63,7 +63,7 @@ export default function App() {
         handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
-        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem,
+        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText, handleRestoreTrashedCard,
         migrateAllNow,
     } = useBoardManager()
 
@@ -165,6 +165,10 @@ export default function App() {
         onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
+        onUpdateCardText: handleUpdateCardText,
+        onRestoreCard: handleRestoreTrashedCard,
+        onCreateBoard: (name, folderId) => handleCreateBoard(name, folderId ?? undefined),
+        onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId, { clearHistory: true }) === 1,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。
