@@ -50,7 +50,8 @@ export interface AppEventPayloads {
     'permanent-delete-shape': { shapeId: string; boardId: string }
 
     /** 從垃圾桶還原一張卡片，通知白板重新建立 shape */
-    'restore-deleted-card': DeletedCardRecord
+    /** clearHistory：建完清掉復原紀錄（MCP restore_card：不然 Ctrl+Z 會把剛救回的卡再刪掉，而且這次不進垃圾桶） */
+    'restore-deleted-card': DeletedCardRecord & { clearHistory?: boolean }
 
     /** 雙擊白板卡片，切換到對應白板 */
     'board-card-enter': { linkedBoardId: string }

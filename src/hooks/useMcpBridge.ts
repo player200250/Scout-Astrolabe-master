@@ -29,6 +29,7 @@ export interface McpBridgeHandlers {
     onUpdateCardText: (boardId: string, shapeId: string, text: string) => boolean
     onMoveCard: (shapeId: string, fromBoardId: string, toBoardId: string) => boolean
     onCreateBoard: (name: string, folderId: string | null) => BoardRecord
+    onRestoreCard: (shapeId: string, boardId: string | null) => Promise<{ boardId: string; boardName: string } | string>
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -151,6 +152,13 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     await settled
                     // 同名會自動加編號（同手動新增），要告訴 Claude 實際的名字
                     return { ok: true, data: { boardId: created.id, name: created.name, renamed: created.name !== args.name, folder: folder.folderName } }
+                }
+                case 'restore_card': {
+                    const settled = waitForBoards()
+                    const restored = await h.onRestoreCard(args.cardId, args.boardId)
+                    if (typeof restored === 'string') { settleRef.current = null; return { ok: false, error: restored } }
+                    await settled
+                    return { ok: true, data: { restored: true, boardId: restored.boardId, boardName: restored.boardName } }
                 }
                 case 'set_todo_checked':
                 case 'set_todo_due': {

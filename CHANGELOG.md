@@ -12,6 +12,7 @@
 - Claude Code（MCP）新工具 `update_card`：改文字卡、便利貼、標題卡的內容，或待辦卡的標題；可整段換掉或接在後面，開著的白板即時更新、可 Ctrl+Z
 - Claude Code（MCP）新工具 `move_card`：把卡片搬到另一塊白板（放進暫存區；搬回收件匣則直接放上畫布）
 - Claude Code（MCP）新工具 `create_board`：建新白板，可指定放進哪個資料夾
+- Claude Code（MCP）新工具 `restore_card`：把垃圾桶裡的卡放回原本的白板
 
 ### 修正
 

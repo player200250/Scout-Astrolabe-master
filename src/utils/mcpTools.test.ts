@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, planRestore, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -376,5 +376,40 @@ describe('create_board', () => {
         expect(err(resolveFolder(bs, '不存在'))).toContain('現有資料夾：專案文件、求職、求職')
         expect(resolveFolder(bs, 'fgone').ok).toBe(false)
         expect(resolveFolder(bs, 'doc').ok).toBe(false)
+    })
+})
+
+describe('restore_card', () => {
+    const bs = [
+        board('a', '作品集', { 'shape:here': { type: 'text', text: '' } }),
+        board('gone', '舊板', {}, { deletedAt: 1 }),
+    ]
+    const rec = (id: string, shapeId: string, boardId: string, deletedAt: number, boardName = boardId) => ({ id, shapeId, boardId, boardName, deletedAt })
+    const trashed = [
+        rec('r1', 'shape:x', 'a', 100),
+        rec('r2', 'shape:x', 'a', 200),
+        rec('r3', 'shape:y', 'gone', 100),
+        rec('r4', 'shape:z', 'vanished', 100, '消失的板'),
+        rec('r5', 'shape:here', 'a', 100),
+    ]
+    const err = (r: ReturnType<typeof planRestore>) => r.ok ? '' : r.error
+
+    it('參數：cardId 必填、boardId 選填', () => {
+        expect(parseMcpArgs('restore_card', { cardId: 'shape:x' })).toEqual({ tool: 'restore_card', cardId: 'shape:x', boardId: null })
+        expect(typeof parseMcpArgs('restore_card', {})).toBe('string')
+        expect(typeof parseMcpArgs('restore_card', { cardId: 'shape:x', boardId: 5 })).toBe('string')
+    })
+
+    it('丟過兩次取最新那筆，回原白板', () => {
+        expect(planRestore(bs, trashed, 'shape:x', null)).toEqual({ ok: true, recordId: 'r2', boardId: 'a', boardName: '作品集' })
+        expect(planRestore(bs, trashed, 'shape:x', 'a')).toMatchObject({ ok: true, recordId: 'r2' })
+    })
+
+    it('垃圾桶裡沒有、boardId 對不上、原白板在垃圾桶或不存在、卡已在板上都拒絕', () => {
+        expect(err(planRestore(bs, trashed, 'shape:nope', null))).toContain('垃圾桶裡沒有')
+        expect(err(planRestore(bs, trashed, 'shape:x', 'other'))).toContain('垃圾桶裡沒有')
+        expect(err(planRestore(bs, trashed, 'shape:y', null))).toContain('先從垃圾桶還原白板')
+        expect(err(planRestore(bs, trashed, 'shape:z', null))).toContain('消失的板')
+        expect(err(planRestore(bs, trashed, 'shape:here', null))).toContain('已經在白板')
     })
 })

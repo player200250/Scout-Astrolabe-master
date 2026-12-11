@@ -9,7 +9,7 @@ import { timingSafeEqual } from 'crypto';
 
 /** 與 src/utils/mcpTools.ts 的 MCP_TOOL_NAMES 一致 */
 export const MCP_READ_TOOLS = ['list_boards', 'read_board', 'search_cards', 'list_todos', 'read_card'];
-export const MCP_WRITE_TOOLS = ['add_to_inbox', 'set_todo_checked', 'set_todo_due', 'write_journal', 'trash_card', 'add_todo_card', 'add_todo_item', 'update_card', 'move_card', 'create_board'];
+export const MCP_WRITE_TOOLS = ['add_to_inbox', 'set_todo_checked', 'set_todo_due', 'write_journal', 'trash_card', 'add_todo_card', 'add_todo_item', 'update_card', 'move_card', 'create_board', 'restore_card'];
 export const MCP_BODY_MAX = 64 * 1024;
 export const MCP_ENDPOINT_FILE = 'mcp-endpoint.json';
 export const MCP_LOG_FILE = 'mcp-log.jsonl';

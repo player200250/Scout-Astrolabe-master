@@ -427,11 +427,12 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
 
     // Restore a card from trash back into this board's editor
     useEffect(() => {
-        return onAppEvent('restore-deleted-card', ({ boardId: targetBoardId, shapeData }) => {
+        return onAppEvent('restore-deleted-card', ({ boardId: targetBoardId, shapeData, clearHistory }) => {
             if (targetBoardId !== board.id) return
             if (!shapeData || typeof shapeData !== 'object') return
             try {
                 editor.createShape(shapeData as Parameters<typeof editor.createShape>[0])
+                if (clearHistory) editor.clearHistory()
             } catch {
                 // shape may have changed format; skip silently
             }

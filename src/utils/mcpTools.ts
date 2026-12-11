@@ -21,7 +21,7 @@ export const MCP_TOOL_NAMES = [
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
-    'update_card', 'move_card', 'create_board',
+    'update_card', 'move_card', 'create_board', 'restore_card',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -72,6 +72,7 @@ export type McpArgs =
     | { tool: 'update_card'; boardId: string; cardId: string; text: string; mode: JournalWriteMode }
     | { tool: 'move_card'; cardId: string; fromBoardId: string; toBoardId: string }
     | { tool: 'create_board'; name: string; folder: string | null }
+    | { tool: 'restore_card'; cardId: string; boardId: string | null }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -188,6 +189,16 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
                 if (!folder) return 'folder 要是資料夾名稱或 id（不給＝不放資料夾）'
             }
             return { tool, name, folder }
+        }
+        case 'restore_card': {
+            const cardId = str(a.cardId)
+            if (!cardId) return '缺少 cardId'
+            let boardId: string | null = null
+            if (a.boardId !== undefined && a.boardId !== null) {
+                boardId = str(a.boardId)
+                if (!boardId) return 'boardId 要是白板 id（選填）'
+            }
+            return { tool, cardId, boardId }
         }
         default:
             return `沒有這個工具：${tool}`
@@ -463,4 +474,27 @@ export function resolveFolder(boards: BoardRecord[], folder: string | null): { o
     if (byName.length === 1) return { ok: true, folderId: byName[0].id, folderName: byName[0].name }
     if (byName.length > 1) return { ok: false, error: `有 ${byName.length} 個資料夾都叫「${folder}」，請改給 id：${byName.map(f => f.id).join('、')}` }
     return { ok: false, error: `找不到資料夾「${folder}」（不會自動建立）。現有資料夾：${folders.map(f => f.name).join('、') || '（沒有）'}` }
+}
+
+/** 垃圾桶裡一張卡的記錄（DeletedCardRecord 中 restore_card 用得到的欄位） */
+export interface TrashedCardInfo { id: string; shapeId: string; boardId: string; boardName: string; deletedAt: number }
+
+export type RestorePlan = { ok: true; recordId: string; boardId: string; boardName: string } | { ok: false; error: string }
+
+/**
+ * restore_card 要還原哪一筆、還原到哪。卡片只回原本那塊白板（同垃圾桶面板）。
+ * 同一張卡被丟過不只一次時取最新那筆；給了 boardId 就只看那塊板丟出來的。
+ * 原白板在垃圾桶或已不存在 → 拒絕（請使用者先從垃圾桶還原白板）；卡已經在板上（例如被 Ctrl+Z 叫回來）→ 拒絕。
+ */
+export function planRestore(boards: BoardRecord[], trashed: TrashedCardInfo[], cardId: string, boardId: string | null): RestorePlan {
+    const hits = trashed
+        .filter(r => r.shapeId === cardId && (boardId === null || r.boardId === boardId))
+        .sort((a, b) => b.deletedAt - a.deletedAt)
+    const rec = hits[0]
+    if (!rec) return { ok: false, error: `垃圾桶裡沒有卡片 ${cardId}${boardId ? `（從白板 ${boardId} 丟的）` : ''}；可能已還原、已過期或被永久刪除` }
+    const board = boards.find(b => b.id === rec.boardId)
+    if (!board) return { ok: false, error: `這張卡原本在「${rec.boardName}」，那塊白板已經不存在，無法還原` }
+    if (board.deletedAt) return { ok: false, error: `這張卡原本在「${board.name}」，那塊白板也在垃圾桶；請使用者先從垃圾桶還原白板` }
+    if (getCardShapes(board.snapshot).some(s => s.id === cardId)) return { ok: false, error: `卡片 ${cardId} 已經在白板「${board.name}」上了` }
+    return { ok: true, recordId: rec.id, boardId: board.id, boardName: board.name }
 }

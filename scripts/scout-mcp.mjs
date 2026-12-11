@@ -162,6 +162,15 @@ const TOOLS = [
       required: ['name'],
     },
   },
+  {
+    name: 'restore_card',
+    description: '把垃圾桶裡的一張卡放回它原本的白板（trash_card 的反悔）。cardId 就是丟進垃圾桶前的 cardId；同一張卡丟過不只一次時還原最新那次，給 boardId 可限定從哪塊板丟的。原白板也在垃圾桶的話會回錯誤（請使用者先還原白板）。白板正開著時卡會立刻出現。',
+    inputSchema: {
+      type: 'object',
+      properties: { cardId: id, boardId: { type: 'string', description: '選填，原本所在的白板 id' } },
+      required: ['cardId'],
+    },
+  },
 ];
 
 function readEndpoint() {
