@@ -63,7 +63,7 @@ export default function App() {
         handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
-        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem,
+        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText,
         migrateAllNow,
     } = useBoardManager()
 
@@ -165,6 +165,7 @@ export default function App() {
         onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
+        onUpdateCardText: handleUpdateCardText,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。

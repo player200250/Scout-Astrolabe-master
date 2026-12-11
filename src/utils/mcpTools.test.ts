@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -264,5 +264,49 @@ describe('到期日空字串對外回 null', () => {
         const rc = readCard(bs, 'b9', 'shape:rc') as { data: { todos: { dueDate: unknown }[] } }
         expect(rc.data.todos[0].dueDate).toBeNull()
         expect(listTodos(bs, 'all', '2026-12-02').items[0].dueDate).toBeNull()
+    })
+})
+
+describe('update_card', () => {
+    const cards = [board('b', '試玩', {
+        'shape:txt': { type: 'text', text: '<p><b>舊</b>內容</p>' },
+        'shape:st': { type: 'sticky', text: '第一行' },
+        'shape:h': { type: 'heading', text: '舊標題' },
+        'shape:td': { type: 'todo', text: '清單', todos: [{ id: 'a', text: '項目', checked: false }] },
+        'shape:j': { type: 'journal', text: '<p>日記</p>', journalDate: '2026-12-11' },
+        'shape:img': { type: 'image', text: '', image: 'x.png' },
+    }), board('gone', '舊板', { 'shape:z': { type: 'text', text: '' } }, { deletedAt: 1 })]
+
+    it('參數：mode 預設 replace、換行統一成 \\n', () => {
+        expect(parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'a\r\nb' }))
+            .toEqual({ tool: 'update_card', boardId: 'b', cardId: 'shape:txt', text: 'a\nb', mode: 'replace' })
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: '  ' })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'x'.repeat(5001) })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', cardId: 'shape:txt', text: 'x', mode: 'prepend' })).toBe('string')
+        expect(typeof parseMcpArgs('update_card', { boardId: 'b', text: 'x' })).toBe('string')
+    })
+
+    it('文字卡：純文字轉段落；append 接在原 HTML 後面', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:txt', '一\n<二>', 'replace')).toMatchObject({ ok: true, text: '<p>一</p><p>&lt;二&gt;</p>' })
+        expect(planCardUpdate(cards, 'b', 'shape:txt', '補', 'append')).toMatchObject({ ok: true, text: '<p><b>舊</b>內容</p><p>補</p>' })
+    })
+
+    it('便利貼存純文字、保留換行', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:st', '新\n內容', 'replace')).toMatchObject({ ok: true, text: '新\n內容' })
+        expect(planCardUpdate(cards, 'b', 'shape:st', '第二行', 'append')).toMatchObject({ ok: true, text: '第一行\n第二行' })
+    })
+
+    it('標題卡與待辦卡標題是單行，限 200 字', () => {
+        expect(planCardUpdate(cards, 'b', 'shape:h', '新\n標題', 'replace')).toMatchObject({ ok: true, text: '新 標題' })
+        expect(planCardUpdate(cards, 'b', 'shape:td', '新清單', 'replace')).toMatchObject({ ok: true, type: 'todo', text: '新清單' })
+        expect(planCardUpdate(cards, 'b', 'shape:h', 'x'.repeat(201), 'replace').ok).toBe(false)
+    })
+
+    it('日記卡、其他型別、卡或白板不在都回錯誤', () => {
+        const err = (r: ReturnType<typeof planCardUpdate>) => r.ok ? '' : r.error
+        expect(err(planCardUpdate(cards, 'b', 'shape:j', 'x', 'replace'))).toContain('write_journal')
+        expect(err(planCardUpdate(cards, 'b', 'shape:img', 'x', 'replace'))).toContain('image')
+        expect(err(planCardUpdate(cards, 'b', 'shape:nope', 'x', 'replace'))).toContain('沒有卡片')
+        expect(err(planCardUpdate(cards, 'gone', 'shape:z', 'x', 'replace'))).toContain('找不到白板')
     })
 })

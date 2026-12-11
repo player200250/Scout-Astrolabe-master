@@ -14,7 +14,7 @@ import path from 'path';
 import os from 'os';
 import readline from 'readline';
 
-const SERVER_INFO = { name: 'scout-astrolabe', version: '1.2.0' };
+const SERVER_INFO = { name: 'scout-astrolabe', version: '1.3.0' };
 const FALLBACK_PROTOCOL = '2025-06-18';
 const ENDPOINT_FILE = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), 'Scout-Astrolabe', 'mcp-endpoint.json');
 const NOT_RUNNING = 'Scout Astrolabe 沒有開，或托盤選單裡「允許 Claude Code 連線」沒有勾。請使用者打開後再試。';
@@ -123,6 +123,20 @@ const TOOLS = [
         cardId: id,
         text: { type: 'string', description: '項目文字，最多 500 字' },
         dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' },
+      },
+      required: ['boardId', 'cardId', 'text'],
+    },
+  },
+  {
+    name: 'update_card',
+    description: '改既有卡片的文字。只能用在文字卡、便利貼、標題卡、待辦卡（改的是待辦卡的標題，項目請用 set_todo_*／add_todo_item）；日記卡請用 write_journal，其他型別會回錯誤。text 是純文字：文字卡的換行會分段，但原有的粗體、清單等格式會變成一般段落（[[連結]] 是純文字，照寫就會保留）——要保留就用 mode: "append" 接在後面，或先用 read_card 讀過再決定。標題卡與待辦卡標題是單行（換行會變空白，最多 200 字）。mode：replace＝整段換掉（預設）、append＝接在後面。開著的白板會即時更新，使用者可按 Ctrl+Z 復原。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: id,
+        cardId: id,
+        text: { type: 'string', description: '新的內容（純文字），最多 5000 字' },
+        mode: { type: 'string', enum: ['replace', 'append'], description: '預設 replace' },
       },
       required: ['boardId', 'cardId', 'text'],
     },

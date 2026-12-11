@@ -179,6 +179,18 @@ export function setCardText(
     return patchCardProps(snapshot, shapeId, props => ({ ...props, text: plainTextToHtml(plainText) }))
 }
 
+/**
+ * 把 `props.text` 原樣換掉（不轉 HTML）：呼叫端已備好最終要存的值（MCP 的 update_card）。
+ * 文字卡的 props.text 約定是 HTML——手上是純文字的話要用 setCardText。
+ */
+export function setCardRawText(
+    snapshot: TLEditorSnapshot,
+    shapeId: string,
+    text: string,
+): TLEditorSnapshot {
+    return patchCardProps(snapshot, shapeId, props => ({ ...props, text }))
+}
+
 /** 純文字 → TipTap 認得的最小 HTML（每一行一個 `<p>`，空行保留成空段落）*/
 export function plainTextToHtml(text: string): string {
     if (!text.trim()) return ''

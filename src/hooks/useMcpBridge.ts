@@ -9,7 +9,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget } from '../utils/mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate } from '../utils/mcpTools'
 import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { findJournalCard } from '../utils/journalCards'
 import { emitAppEvent } from '../utils/appEvents'
@@ -26,6 +26,7 @@ export interface McpBridgeHandlers {
     onAddTodoCard: (boardId: string, title: string, items: TodoItemInput[]) =>
         { boardId: string; cardId: string; todos: { todoId: string; text: string; dueDate: string | null }[] } | null
     onAddTodoItem: (boardId: string, shapeId: string, text: string, dueDate: string | null) => string | null
+    onUpdateCardText: (boardId: string, shapeId: string, text: string) => boolean
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -115,6 +116,17 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     if (!todoId) { settleRef.current = null; return { ok: false, error: '追加失敗（卡片可能剛被刪掉）' } }
                     await settled
                     return { ok: true, data: { todoId } }
+                }
+                case 'update_card': {
+                    const plan = planCardUpdate(boards, args.boardId, args.cardId, args.text, args.mode)
+                    if (!plan.ok) return plan
+                    const settled = waitForBoards()
+                    if (!h.onUpdateCardText(plan.boardId, plan.shapeId, plan.text)) {
+                        settleRef.current = null
+                        return { ok: false, error: '修改失敗（卡片可能剛被刪掉）' }
+                    }
+                    await settled
+                    return { ok: true, data: { updated: true, type: plan.type, mode: args.mode } }
                 }
                 case 'set_todo_checked':
                 case 'set_todo_due': {

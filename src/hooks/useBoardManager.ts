@@ -22,6 +22,7 @@ import { useJournal } from './useJournal'
 import { useInboxCards } from './useInboxCards'
 import { useTags } from './useTags'
 import { useTodoEdits } from './useTodoEdits'
+import { useCardEdits } from './useCardEdits'
 import { useCloudSync } from './useCloudSync'
 import { showToast } from '../utils/toast'
 
@@ -57,6 +58,7 @@ export function useBoardManager() {
     } = useInboxCards({ boards, setBoards })
     const { handleRewriteTag } = useTags({ boards, setBoards })
     const { handleEditTodo, handleAddTodoCard, handleAddTodoItem } = useTodoEdits({ boards, setBoards })
+    const { handleUpdateCardText } = useCardEdits({ boards, setBoards })
     const { syncStatus } = useCloudSync({ setBoards, activeBoardId, setActiveBoardId, enabled: !loading })
 
     useEffect(() => {
@@ -377,7 +379,7 @@ export function useBoardManager() {
         handleSetFolder,
         handleDeleteFolder,
         handleRewriteTag,
-        handleEditTodo, handleAddTodoCard, handleAddTodoItem,
+        handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText,
         imageMigrating,
         migrateAllNow,
         syncStatus,

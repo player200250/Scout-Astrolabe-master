@@ -40,6 +40,7 @@ describe('parseMcpCall', () => {
     it('白名單內的工具與物件參數', () => {
         expect(parseMcpCall('{"tool":"list_todos","args":{"filter":"overdue"}}')).toEqual({ tool: 'list_todos', args: { filter: 'overdue' } })
         expect(parseMcpCall('{"tool":"list_boards"}')).toEqual({ tool: 'list_boards', args: {} })
+        expect(parseMcpCall('{"tool":"update_card","args":{}}')).toEqual({ tool: 'update_card', args: {} })
     })
 
     it('沒有刪除工具：白名單外一律拒絕', () => {
@@ -59,6 +60,12 @@ describe('mcpLogEntry', () => {
         const line = mcpLogEntry(0, 'add_to_inbox', { text: '秘密內容' }, { ok: true, data: { cardId: 'shape:x' } })
         expect(line).not.toContain('秘密內容')
         expect(JSON.parse(line)).toEqual({ at: '1970-01-01T00:00:00.000Z', tool: 'add_to_inbox', ok: true, textLength: 4, newCardId: 'shape:x' })
+    })
+
+    it('update_card 只記長度與 mode，不記新內容', () => {
+        const line = mcpLogEntry(0, 'update_card', { boardId: 'b', cardId: 'c', text: '新內容', mode: 'append' }, { ok: true, data: { updated: true } })
+        expect(line).not.toContain('新內容')
+        expect(JSON.parse(line)).toMatchObject({ tool: 'update_card', boardId: 'b', cardId: 'c', mode: 'append', textLength: 3 })
     })
 
     it('失敗時記下原因', () => {
