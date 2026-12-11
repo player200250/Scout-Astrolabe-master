@@ -150,6 +150,18 @@ const TOOLS = [
       required: ['cardId', 'fromBoardId', 'toBoardId'],
     },
   },
+  {
+    name: 'create_board',
+    description: '建一塊新的空白板（不會切換使用者正在看的白板）。名稱跟既有白板重複時會自動加編號，回傳實際名稱與 boardId，可接著用 add_todo_card／move_card 放卡。folder 可給資料夾名稱或 id；找不到不會自動建資料夾，會回錯誤並列出現有資料夾。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '白板名稱，最多 100 字' },
+        folder: { type: 'string', description: '選填，資料夾名稱或 id；不給＝不放資料夾' },
+      },
+      required: ['name'],
+    },
+  },
 ];
 
 function readEndpoint() {

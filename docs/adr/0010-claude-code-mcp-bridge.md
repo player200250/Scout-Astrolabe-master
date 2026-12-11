@@ -48,6 +48,7 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 | `add_todo_item` | 寫 | （v3）在既有待辦卡最後追加一項；只新增，不改不刪既有項目 |
 | `update_card` | 寫 | （v4）改文字卡／便利貼／標題卡的內容、待辦卡的標題；`replace`（預設）或 `append`；日記卡與其他型別拒絕 |
 | `move_card` | 寫 | （v4）把卡搬到另一塊白板，進目標板暫存區（收件匣例外，直接上畫布）；不收資料夾、主頁、日誌板、封存、垃圾桶；日記卡不搬 |
+| `create_board` | 寫 | （v4）建空白板，可放進既有資料夾（名稱或 id）；同名自動加編號；不切換使用者正在看的板 |
 
 v2（2026-11-26）：讓 Claude Code 寫日記、整理收件匣時不必先關掉正式版。寫入照樣走主視窗既有 handler
 （`handleSaveJournal`、`handleTrashCard`）。`write_journal` 寫完會發 `journal-written-externally`，
@@ -67,6 +68,10 @@ v4（2026-12-11，分支 `feat/mcp-v4`）：補「改既有卡片」。`update_c
 (1) 目標板不在就整個不動（以前照樣從來源刪掉，卡會消失）；(2) 收件匣可當目標、卡直接上畫布（收件匣沒有暫存區），
 搬錯了才搬得回去。MCP 搬完會清掉兩塊板 editor 的復原紀錄（`clearHistory`）：否則在來源板 Ctrl+Z 會把卡叫回來、
 目標還有一份；在目標板 Ctrl+Z 則兩邊都沒有。反悔＝再 `move_card` 一次。手動「移到白板」維持原行為。
+
+`create_board` 走 `handleCreateBoard`，多收選填的 `folderId` 一次寫入（分開再呼叫 `handleSetFolder` 會拿到
+還沒有新板的 boards 而失敗）。資料夾比對只看資料夾（「專案文件」同時是白板與資料夾名稱）；找不到不自動建，
+同名多個要求給 id。紀錄只記新白板 id，不記名稱。
 
 每次寫入在 userData 的 `mcp-log.jsonl` 留一行（時間、工具、目標 id），方便事後查。
 

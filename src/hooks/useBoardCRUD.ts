@@ -45,9 +45,13 @@ export function useBoardCRUD(state: BoardCRUDSharedState) {
         setBoards(prev => prev.map(b => b.id === targetId ? updated : b))
     }, [activeBoardId, setBoards])
 
-    const handleCreateBoard = useCallback((name: string): BoardRecord => {
+    /** folderId：建好直接放進該資料夾（MCP 的 create_board）。分兩次呼叫 handleSetFolder 會拿到還沒有新板的 boards 而失敗 */
+    const handleCreateBoard = useCallback((name: string, folderId?: string): BoardRecord => {
         const safeName = uniqueName(name, boards)
-        const newBoard: BoardRecord = { id: generateId(), name: safeName, snapshot: null, thumbnail: null, updatedAt: Date.now() }
+        const newBoard: BoardRecord = {
+            id: generateId(), name: safeName, snapshot: null, thumbnail: null, updatedAt: Date.now(),
+            ...(folderId ? { folderId } : {}),
+        }
         saveBoard(newBoard)
         setBoards(prev => [...prev, newBoard])
         return newBoard

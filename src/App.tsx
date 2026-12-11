@@ -166,6 +166,7 @@ export default function App() {
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
         onUpdateCardText: handleUpdateCardText,
+        onCreateBoard: (name, folderId) => handleCreateBoard(name, folderId ?? undefined),
         onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId, { clearHistory: true }) === 1,
     })
 

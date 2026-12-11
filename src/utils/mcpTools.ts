@@ -21,7 +21,7 @@ export const MCP_TOOL_NAMES = [
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
-    'update_card', 'move_card',
+    'update_card', 'move_card', 'create_board',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -52,6 +52,7 @@ export type JournalWriteMode = 'replace' | 'append'
 export const MCP_EDITABLE_CARD_TYPES = ['text', 'sticky', 'heading', 'todo'] as const
 /** 標題卡與待辦卡的標題是單行輸入框 */
 export const MCP_CARD_TITLE_MAX = 200
+export const MCP_BOARD_NAME_MAX = 100
 
 export type TodoFilter = 'overdue' | 'today' | 'open' | 'all'
 
@@ -70,6 +71,7 @@ export type McpArgs =
     | { tool: 'add_todo_item'; boardId: string; cardId: string; text: string; dueDate: string | null }
     | { tool: 'update_card'; boardId: string; cardId: string; text: string; mode: JournalWriteMode }
     | { tool: 'move_card'; cardId: string; fromBoardId: string; toBoardId: string }
+    | { tool: 'create_board'; name: string; folder: string | null }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -176,6 +178,16 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
             if (!cardId || !fromBoardId || !toBoardId) return '缺少 cardId／fromBoardId／toBoardId'
             if (fromBoardId === toBoardId) return 'fromBoardId 和 toBoardId 是同一塊白板'
             return { tool, cardId, fromBoardId, toBoardId }
+        }
+        case 'create_board': {
+            const name = str(a.name, MCP_BOARD_NAME_MAX)
+            if (!name) return `name 要是 1–${MCP_BOARD_NAME_MAX} 字`
+            let folder: string | null = null
+            if (a.folder !== undefined && a.folder !== null) {
+                folder = str(a.folder)
+                if (!folder) return 'folder 要是資料夾名稱或 id（不給＝不放資料夾）'
+            }
+            return { tool, name, folder }
         }
         default:
             return `沒有這個工具：${tool}`
@@ -436,4 +448,19 @@ export function checkMoveTarget(boards: BoardRecord[], cardId: string, fromBoard
     if (to.isJournal) return '不能搬進日誌白板'
     if (to.status === 'archived') return `目標白板「${to.name}」已封存`
     return null
+}
+
+/**
+ * create_board 的資料夾：先比 id、再比名稱（只看資料夾，白板同名不算——「專案文件」就同時是白板和資料夾）。
+ * 找不到不自動建資料夾（打錯字就多一個資料夾），回錯誤並列出現有資料夾。null＝不放資料夾。
+ */
+export function resolveFolder(boards: BoardRecord[], folder: string | null): { ok: true; folderId: string | null; folderName: string | null } | { ok: false; error: string } {
+    if (folder === null) return { ok: true, folderId: null, folderName: null }
+    const folders = live(boards).filter(b => b.isFolder)
+    const byId = folders.find(f => f.id === folder)
+    if (byId) return { ok: true, folderId: byId.id, folderName: byId.name }
+    const byName = folders.filter(f => f.name === folder)
+    if (byName.length === 1) return { ok: true, folderId: byName[0].id, folderName: byName[0].name }
+    if (byName.length > 1) return { ok: false, error: `有 ${byName.length} 個資料夾都叫「${folder}」，請改給 id：${byName.map(f => f.id).join('、')}` }
+    return { ok: false, error: `找不到資料夾「${folder}」（不會自動建立）。現有資料夾：${folders.map(f => f.name).join('、') || '（沒有）'}` }
 }

@@ -9,7 +9,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate, checkMoveTarget } from '../utils/mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder } from '../utils/mcpTools'
 import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { findJournalCard } from '../utils/journalCards'
 import { emitAppEvent } from '../utils/appEvents'
@@ -28,6 +28,7 @@ export interface McpBridgeHandlers {
     onAddTodoItem: (boardId: string, shapeId: string, text: string, dueDate: string | null) => string | null
     onUpdateCardText: (boardId: string, shapeId: string, text: string) => boolean
     onMoveCard: (shapeId: string, fromBoardId: string, toBoardId: string) => boolean
+    onCreateBoard: (name: string, folderId: string | null) => BoardRecord
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -141,6 +142,15 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     const to = boardsRef.current.find(b => b.id === args.toBoardId)
                     const note = to?.isInbox ? '卡片 id 不變；已放回收件匣畫布' : '卡片 id 不變；已放進目標白板的暫存區，使用者打開那塊板從左側暫存區拖上畫布'
                     return { ok: true, data: { moved: true, toBoardName: to?.name ?? null, note } }
+                }
+                case 'create_board': {
+                    const folder = resolveFolder(boards, args.folder)
+                    if (!folder.ok) return folder
+                    const settled = waitForBoards()
+                    const created = h.onCreateBoard(args.name, folder.folderId)
+                    await settled
+                    // 同名會自動加編號（同手動新增），要告訴 Claude 實際的名字
+                    return { ok: true, data: { boardId: created.id, name: created.name, renamed: created.name !== args.name, folder: folder.folderName } }
                 }
                 case 'set_todo_checked':
                 case 'set_todo_due': {

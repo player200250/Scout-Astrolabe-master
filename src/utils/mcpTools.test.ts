@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -344,5 +344,37 @@ describe('move_card', () => {
         expect(check('shape:n', 'gone', 'b')).toContain('來源')
         expect(check('shape:x', 'inbox', 'b')).toContain('沒有卡片')
         expect(check('shape:j', 'b', 'inbox')).toContain('日記卡')
+    })
+})
+
+describe('create_board', () => {
+    const bs = [
+        board('doc', '專案文件', {}),
+        board('fdoc', '專案文件', {}, { isFolder: true }),
+        board('f1', '求職', {}, { isFolder: true }),
+        board('f2', '求職', {}, { isFolder: true }),
+        board('fgone', '舊資料夾', {}, { isFolder: true, deletedAt: 1 }),
+    ]
+
+    it('參數：name 必填、最多 100 字；folder 選填', () => {
+        expect(parseMcpArgs('create_board', { name: ' 新板 ' })).toEqual({ tool: 'create_board', name: '新板', folder: null })
+        expect(parseMcpArgs('create_board', { name: '新板', folder: '求職' })).toEqual({ tool: 'create_board', name: '新板', folder: '求職' })
+        expect(typeof parseMcpArgs('create_board', {})).toBe('string')
+        expect(typeof parseMcpArgs('create_board', { name: 'x'.repeat(101) })).toBe('string')
+        expect(typeof parseMcpArgs('create_board', { name: '新板', folder: 3 })).toBe('string')
+    })
+
+    it('資料夾：不給＝null；id 優先；名稱只比資料夾（同名白板不算）', () => {
+        expect(resolveFolder(bs, null)).toEqual({ ok: true, folderId: null, folderName: null })
+        expect(resolveFolder(bs, 'f2')).toEqual({ ok: true, folderId: 'f2', folderName: '求職' })
+        expect(resolveFolder(bs, '專案文件')).toEqual({ ok: true, folderId: 'fdoc', folderName: '專案文件' })
+    })
+
+    it('同名資料夾要給 id；找不到不自動建、列出現有資料夾；垃圾桶裡的不算', () => {
+        const err = (r: ReturnType<typeof resolveFolder>) => r.ok ? '' : r.error
+        expect(err(resolveFolder(bs, '求職'))).toContain('f1、f2')
+        expect(err(resolveFolder(bs, '不存在'))).toContain('現有資料夾：專案文件、求職、求職')
+        expect(resolveFolder(bs, 'fgone').ok).toBe(false)
+        expect(resolveFolder(bs, 'doc').ok).toBe(false)
     })
 })
