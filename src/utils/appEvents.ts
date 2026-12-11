@@ -59,10 +59,10 @@ export interface AppEventPayloads {
     'text-card-edit': { shapeId: string }
 
     /** 將卡片移動到 Inbox 後，從原白板刪除該 shape */
-    'delete-shape-from-editor': { shapeId: string; /** 給了就只有這塊板的 editor 動手 */ boardId?: string }
+    'delete-shape-from-editor': { shapeId: string; /** 給了就只有這塊板的 editor 動手 */ boardId?: string; /** 做完清掉復原紀錄（MCP move_card） */ clearHistory?: boolean }
 
     /** 卡片送進某塊白板的暫存區；那塊板正開著的話，editor 即時建出這幾張（meta.staged，畫布上看不到） */
-    'add-staged-shapes-to-editor': { boardId: string; shapes: unknown[] }
+    'add-staged-shapes-to-editor': { boardId: string; shapes: unknown[]; /** 做完清掉復原紀錄（MCP move_card） */ clearHistory?: boolean }
 
     /**
      * 在編輯器外改動卡片屬性（Inbox Triage）後，同步套用到白板 editor。

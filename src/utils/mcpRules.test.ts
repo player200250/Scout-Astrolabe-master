@@ -68,6 +68,11 @@ describe('mcpLogEntry', () => {
         expect(JSON.parse(line)).toMatchObject({ tool: 'update_card', boardId: 'b', cardId: 'c', mode: 'append', textLength: 3 })
     })
 
+    it('move_card 記來源與目標白板', () => {
+        expect(JSON.parse(mcpLogEntry(0, 'move_card', { cardId: 'c', fromBoardId: 'a', toBoardId: 'b' }, { ok: true, data: { moved: true } })))
+            .toMatchObject({ tool: 'move_card', cardId: 'c', fromBoardId: 'a', toBoardId: 'b', ok: true })
+    })
+
     it('失敗時記下原因', () => {
         const entry = JSON.parse(mcpLogEntry(0, 'set_todo_checked', { boardId: 'b', cardId: 'c', todoId: 't', checked: true }, { ok: false, error: '找不到' }))
         expect(entry).toMatchObject({ boardId: 'b', cardId: 'c', todoId: 't', checked: true, ok: false, error: '找不到' })

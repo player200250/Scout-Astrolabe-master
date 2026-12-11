@@ -141,6 +141,15 @@ const TOOLS = [
       required: ['boardId', 'cardId', 'text'],
     },
   },
+  {
+    name: 'move_card',
+    description: '把一張卡從一塊白板搬到另一塊（例如整理收件匣）。卡片 id 不變，會放進目標白板的「暫存區」（畫布左側面板），使用者打開那塊板再拖上畫布——同手動「移到白板」；搬回收件匣則直接放上畫布（收件匣沒有暫存區）。目標不能是資料夾、垃圾桶裡的板、主頁、日誌白板或已封存的板；日記卡不能搬。搬完那兩塊板若正開著，它們的 Ctrl+Z 紀錄會清掉（避免復原後變成兩份）；要反悔就再呼叫一次搬回來。',
+    inputSchema: {
+      type: 'object',
+      properties: { cardId: id, fromBoardId: id, toBoardId: id },
+      required: ['cardId', 'fromBoardId', 'toBoardId'],
+    },
+  },
 ];
 
 function readEndpoint() {

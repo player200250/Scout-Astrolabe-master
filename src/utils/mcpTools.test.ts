@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -308,5 +308,41 @@ describe('update_card', () => {
         expect(err(planCardUpdate(cards, 'b', 'shape:img', 'x', 'replace'))).toContain('image')
         expect(err(planCardUpdate(cards, 'b', 'shape:nope', 'x', 'replace'))).toContain('沒有卡片')
         expect(err(planCardUpdate(cards, 'gone', 'shape:z', 'x', 'replace'))).toContain('找不到白板')
+    })
+})
+
+describe('move_card', () => {
+    const bs = [
+        board('inbox', '收件匣', { 'shape:n': { type: 'text', text: '' } }, { isInbox: true }),
+        board('b', '作品集', { 'shape:j': { type: 'journal', text: '' }, 'shape:t': { type: 'text', text: '' } }),
+        board('f', '求職', {}, { isFolder: true }),
+        board('home', '主頁', {}, { isHome: true }),
+        board('jr', '日誌', {}, { isJournal: true }),
+        board('arc', '舊案', {}, { status: 'archived' }),
+        board('gone', '刪掉的', {}, { deletedAt: 1 }),
+    ]
+    const check = (card: string, from: string, to: string) => checkMoveTarget(bs, card, from, to)
+
+    it('參數：三個 id 都要、來源目標不能相同', () => {
+        expect(parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a', toBoardId: 'b' })).toEqual({ tool: 'move_card', cardId: 'c', fromBoardId: 'a', toBoardId: 'b' })
+        expect(typeof parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a' })).toBe('string')
+        expect(typeof parseMcpArgs('move_card', { cardId: 'c', fromBoardId: 'a', toBoardId: 'a' })).toBe('string')
+    })
+
+    it('收件匣 → 一般白板、一般白板 → 收件匣都可以', () => {
+        expect(check('shape:n', 'inbox', 'b')).toBeNull()
+        expect(check('shape:t', 'b', 'inbox')).toBeNull()
+    })
+
+    it('目標是資料夾、主頁、日誌板、封存、垃圾桶、不存在都擋', () => {
+        for (const [to, word] of [['f', '資料夾'], ['home', '主頁'], ['jr', '日誌'], ['arc', '封存'], ['gone', '垃圾桶'], ['nope', '找不到']]) {
+            expect(check('shape:n', 'inbox', to)).toContain(word)
+        }
+    })
+
+    it('來源不在、卡不在、日記卡都擋', () => {
+        expect(check('shape:n', 'gone', 'b')).toContain('來源')
+        expect(check('shape:x', 'inbox', 'b')).toContain('沒有卡片')
+        expect(check('shape:j', 'b', 'inbox')).toContain('日記卡')
     })
 })

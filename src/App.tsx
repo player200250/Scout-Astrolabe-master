@@ -166,6 +166,7 @@ export default function App() {
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
         onUpdateCardText: handleUpdateCardText,
+        onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId, { clearHistory: true }) === 1,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。

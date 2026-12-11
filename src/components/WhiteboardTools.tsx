@@ -347,18 +347,23 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     })
 
     useEffect(() => {
-        return onAppEvent('delete-shape-from-editor', ({ shapeId, boardId }) => {
+        return onAppEvent('delete-shape-from-editor', ({ shapeId, boardId, clearHistory }) => {
             if (boardId && boardId !== board.id) return
-            if (editor) editor.deleteShapes([shapeId as TLShapeId])
+            if (!editor) return
+            editor.deleteShapes([shapeId as TLShapeId])
+            // 卡已經搬到別塊板：留著復原紀錄的話 Ctrl+Z 會把它叫回來，兩塊板各一份
+            if (clearHistory) editor.clearHistory()
         })
     }, [editor, board.id])
 
     // 卡片送進本板的暫存區（本板正開著）：即時建出來，暫存區面板就會列出它們
     useEffect(() => {
-        return onAppEvent('add-staged-shapes-to-editor', ({ boardId, shapes }) => {
+        return onAppEvent('add-staged-shapes-to-editor', ({ boardId, shapes, clearHistory }) => {
             if (boardId !== board.id) return
             const fresh = (shapes as { id: string }[]).filter(s => !editor.getShape(s.id as TLShapeId))
             if (fresh.length) editor.createShapes(fresh as Parameters<typeof editor.createShapes>[0])
+            // 來源板已經刪掉了：Ctrl+Z 撤掉這次建立的話，卡兩邊都沒有
+            if (clearHistory) editor.clearHistory()
         })
     }, [editor, board.id])
 

@@ -47,6 +47,7 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 | `add_todo_card` | 寫 | （v3）在任一白板（不給＝收件匣）建一張 1–50 項的待辦卡；不收日誌板、主頁 |
 | `add_todo_item` | 寫 | （v3）在既有待辦卡最後追加一項；只新增，不改不刪既有項目 |
 | `update_card` | 寫 | （v4）改文字卡／便利貼／標題卡的內容、待辦卡的標題；`replace`（預設）或 `append`；日記卡與其他型別拒絕 |
+| `move_card` | 寫 | （v4）把卡搬到另一塊白板，進目標板暫存區（收件匣例外，直接上畫布）；不收資料夾、主頁、日誌板、封存、垃圾桶；日記卡不搬 |
 
 v2（2026-11-26）：讓 Claude Code 寫日記、整理收件匣時不必先關掉正式版。寫入照樣走主視窗既有 handler
 （`handleSaveJournal`、`handleTrashCard`）。`write_journal` 寫完會發 `journal-written-externally`，
@@ -61,6 +62,11 @@ v4（2026-12-11，分支 `feat/mcp-v4`）：補「改既有卡片」。`update_c
 再交 `handleUpdateCardText`（`useCardEdits`）寫 snapshot 並發 `update-shape-props-in-editor`——同 `set_todo_*`，
 開著的板 editor 即時跟上、可 Ctrl+Z。日記卡導去 `write_journal`（它有覆寫保護）。
 已知取捨：文字卡 `replace` 會把原有粗體、清單等格式攤平成段落，工具說明有寫，要保留就用 `append`。
+
+`move_card` 走手動「移到白板」同一個 `handleMoveCardsToBoard`，卡片 id 不變、進目標板暫存區。兩處調整：
+(1) 目標板不在就整個不動（以前照樣從來源刪掉，卡會消失）；(2) 收件匣可當目標、卡直接上畫布（收件匣沒有暫存區），
+搬錯了才搬得回去。MCP 搬完會清掉兩塊板 editor 的復原紀錄（`clearHistory`）：否則在來源板 Ctrl+Z 會把卡叫回來、
+目標還有一份；在目標板 Ctrl+Z 則兩邊都沒有。反悔＝再 `move_card` 一次。手動「移到白板」維持原行為。
 
 每次寫入在 userData 的 `mcp-log.jsonl` 留一行（時間、工具、目標 id），方便事後查。
 

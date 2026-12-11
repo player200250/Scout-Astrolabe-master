@@ -21,7 +21,7 @@ export const MCP_TOOL_NAMES = [
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
-    'update_card',
+    'update_card', 'move_card',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -69,6 +69,7 @@ export type McpArgs =
     | { tool: 'add_todo_card'; boardId: string | null; title: string; items: { text: string; dueDate: string | null }[] }
     | { tool: 'add_todo_item'; boardId: string; cardId: string; text: string; dueDate: string | null }
     | { tool: 'update_card'; boardId: string; cardId: string; text: string; mode: JournalWriteMode }
+    | { tool: 'move_card'; cardId: string; fromBoardId: string; toBoardId: string }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -169,6 +170,12 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
             const mode = a.mode ?? 'replace'
             if (mode !== 'replace' && mode !== 'append') return 'mode 只能是 replace 或 append'
             return { tool, boardId, cardId, text: a.text.replace(/\r\n?/g, '\n'), mode }
+        }
+        case 'move_card': {
+            const cardId = str(a.cardId), fromBoardId = str(a.fromBoardId), toBoardId = str(a.toBoardId)
+            if (!cardId || !fromBoardId || !toBoardId) return '缺少 cardId／fromBoardId／toBoardId'
+            if (fromBoardId === toBoardId) return 'fromBoardId 和 toBoardId 是同一塊白板'
+            return { tool, cardId, fromBoardId, toBoardId }
         }
         default:
             return `沒有這個工具：${tool}`
@@ -406,4 +413,27 @@ export function planCardUpdate(boards: BoardRecord[], boardId: string, cardId: s
     const next = mode === 'append' && old ? `${old} ${line}` : line
     if (next.length > MCP_CARD_TITLE_MAX) return { ok: false, error: `${type === 'todo' ? '待辦卡標題' : '標題卡'}最多 ${MCP_CARD_TITLE_MAX} 字（改完會是 ${next.length} 字）` }
     return { ok: true, boardId, shapeId: cardId, type, text: next }
+}
+
+/**
+ * move_card 前的檢查。目標的限制大致同「移到白板」對話框（MoveCardModal）：不收主頁、封存的板；
+ * 另外擋資料夾、日誌板、垃圾桶裡的板。日記卡不搬（日誌靠它在日誌板上找當天的日記）。
+ * 搬過去的卡會進目標板的暫存區（同手動「移到白板」）。收件匣例外可當目標（搬錯了要能搬回去）：
+ * 收件匣沒有暫存區，卡直接放上畫布。
+ */
+export function checkMoveTarget(boards: BoardRecord[], cardId: string, fromBoardId: string, toBoardId: string): string | null {
+    const all = live(boards)
+    const from = all.find(b => b.id === fromBoardId)
+    if (!from) return `找不到來源白板 ${fromBoardId}（可能在垃圾桶）`
+    const shape = getCardShapes(from.snapshot).find(s => s.id === cardId)
+    if (!shape) return `白板「${from.name}」上沒有卡片 ${cardId}`
+    if (shape.props.type === 'journal') return '日記卡不能搬（它要留在日誌白板上）'
+    const to = boards.find(b => b.id === toBoardId)
+    if (!to) return `找不到目標白板 ${toBoardId}`
+    if (to.deletedAt) return `目標白板「${to.name}」在垃圾桶`
+    if (to.isFolder) return `「${to.name}」是資料夾，不是白板`
+    if (to.isHome) return '不能搬進主頁'
+    if (to.isJournal) return '不能搬進日誌白板'
+    if (to.status === 'archived') return `目標白板「${to.name}」已封存`
+    return null
 }

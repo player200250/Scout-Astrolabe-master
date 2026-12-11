@@ -29,12 +29,19 @@ export interface InboxCardsSharedState {
 export function useInboxCards(state: InboxCardsSharedState) {
     const { boards, setBoards } = state
 
-    const handleMoveCardsToBoard = useCallback((shapeIds: string[], targetBoardId: string, sourceBoardId?: string) => {
+    /**
+     * 回傳實際搬了幾張（0＝沒搬）。opts.clearHistory：搬完清掉兩塊板 editor 的復原紀錄（MCP 的 move_card 用）——
+     * 否則在來源板按 Ctrl+Z 會把卡叫回來、目標板暫存區還有一份，變成兩張；在目標板按則會把卡弄丟。
+     */
+    const handleMoveCardsToBoard = useCallback((shapeIds: string[], targetBoardId: string, sourceBoardId?: string, opts?: { clearHistory?: boolean }): number => {
         // 來源板：指定則用指定的，否則預設收件匣（單卡委派與舊行為）
         const sourceBoard = sourceBoardId
             ? boards.find(b => b.id === sourceBoardId)
             : boards.find(b => b.isInbox)
-        if (!sourceBoard?.snapshot || sourceBoard.id === targetBoardId) return
+        if (!sourceBoard?.snapshot || sourceBoard.id === targetBoardId) return 0
+        // 目標板不在就整個不動：以前會照樣從來源板刪掉，卡就沒了
+        const targetBoard = boards.find(b => b.id === targetBoardId && !b.deletedAt)
+        if (!targetBoard) return 0
         const srcStore = getSnapshotStore(sourceBoard.snapshot)
 
         // 只搬仍存在於來源板的 shape
@@ -42,7 +49,7 @@ export function useInboxCards(state: InboxCardsSharedState) {
             const shape = srcStore[id]
             return shape ? [{ id, shape }] : []
         })
-        if (moving.length === 0) return
+        if (moving.length === 0) return 0
 
         // Compute updated source (shapes removed)
         const newSourceStore = { ...srcStore }
@@ -55,41 +62,41 @@ export function useInboxCards(state: InboxCardsSharedState) {
         saveBoard(updatedSource)
 
         // Compute updated target (shapes appended, laid out as a grid — D6：避免一路往右排成長龍)
-        const targetBoard = boards.find(b => b.id === targetBoardId)
-        let updatedTarget: BoardRecord | null = null
         const stagedShapes: unknown[] = []
-        if (targetBoard) {
-            const snap = toMutableSnapshot(targetBoard.snapshot)
-            const st = snap.document.store
-            const pageId = ensurePageScaffold(st)
-            // 網格錨在既有內容右側（nextAppendX），整批以近正方形排列、不與既有卡重疊
-            const dims = moving.map(({ shape }) => ({
-                w: (shape as { props?: { w?: number } }).props?.w ?? 240,
-                h: (shape as { props?: { h?: number } }).props?.h ?? 180,
-            }))
-            const positions = gridLayout(dims, nextAppendX(st), 100)
-            // 送進目標板的「暫存區」（meta.staged）：畫布上看不到，等使用者從左側面板拖上去。
-            // 座標仍照網格給，只是備用（放上白板時會重新決定位置）。
-            const now = Date.now()
-            moving.forEach(({ id, shape }, i) => {
-                const clone = structuredClone(shape)
-                st[id] = { ...clone, parentId: pageId, x: positions[i].x, y: positions[i].y, meta: stageMeta(clone.meta as Record<string, unknown> | undefined, sourceBoard.name, now) }
-                stagedShapes.push(st[id])
-            })
-            updatedTarget = { ...targetBoard, snapshot: toTLEditorSnapshot(snap), updatedAt: Date.now() }
-            saveBoard(updatedTarget)
-        }
+        const snap = toMutableSnapshot(targetBoard.snapshot)
+        const st = snap.document.store
+        const pageId = ensurePageScaffold(st)
+        // 網格錨在既有內容右側（nextAppendX），整批以近正方形排列、不與既有卡重疊
+        const dims = moving.map(({ shape }) => ({
+            w: (shape as { props?: { w?: number } }).props?.w ?? 240,
+            h: (shape as { props?: { h?: number } }).props?.h ?? 180,
+        }))
+        const positions = gridLayout(dims, nextAppendX(st), 100)
+        // 送進目標板的「暫存區」（meta.staged）：畫布上看不到，等使用者從左側面板拖上去。
+        // 座標仍照網格給，只是備用（放上白板時會重新決定位置）。
+        // 收件匣沒有暫存區（MCP 的 move_card 搬回收件匣時）：直接照網格放上畫布。
+        const now = Date.now()
+        moving.forEach(({ id, shape }, i) => {
+            const clone = structuredClone(shape)
+            const meta = clone.meta as Record<string, unknown> | undefined
+            st[id] = { ...clone, parentId: pageId, x: positions[i].x, y: positions[i].y, meta: targetBoard.isInbox ? meta : stageMeta(meta, sourceBoard.name, now) }
+            stagedShapes.push(st[id])
+        })
+        const updatedTarget: BoardRecord = { ...targetBoard, snapshot: toTLEditorSnapshot(snap), updatedAt: Date.now() }
+        saveBoard(updatedTarget)
 
         setBoards(prev => prev.map(b => {
             if (b.id === updatedSource.id) return updatedSource
-            if (updatedTarget && b.id === targetBoardId) return updatedTarget
+            if (b.id === targetBoardId) return updatedTarget
             return b
         }))
 
         // 來源板若正開著，逐張通知 editor 即時移除；目標板若正開著，讓它的暫存區即時出現這幾張。
         // 兩個事件都帶 boardId，只有對應那塊板的 editor 會動手。
-        for (const { id } of moving) emitAppEvent('delete-shape-from-editor', { shapeId: id, boardId: sourceBoard.id })
-        if (updatedTarget) emitAppEvent('add-staged-shapes-to-editor', { boardId: targetBoardId, shapes: stagedShapes })
+        const clearHistory = opts?.clearHistory ? true : undefined
+        for (const { id } of moving) emitAppEvent('delete-shape-from-editor', { shapeId: id, boardId: sourceBoard.id, clearHistory })
+        emitAppEvent('add-staged-shapes-to-editor', { boardId: targetBoardId, shapes: stagedShapes, clearHistory })
+        return moving.length
     }, [boards, setBoards])
 
     const handleMoveCardToBoard = useCallback(
