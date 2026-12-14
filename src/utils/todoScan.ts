@@ -22,10 +22,21 @@ export interface TaskItem {
     y: number
 }
 
-export function scanBoards(boards: BoardRecord[]): TaskItem[] {
+/**
+ * 這塊白板上的待辦要不要算進「任務」：已封存或在垃圾桶的白板不算。
+ * 任務中心、番茄鐘選任務、主頁與側欄的數字、逾期提醒、行事曆、Scout Desktop、MCP list_todos 都用這一個判斷，
+ * 數字才會彼此對得上。（以前各自掃、都沒看封存 ⇒ 封存白板的待辦照樣出現。）
+ */
+export function boardHasLiveTasks(board: Pick<BoardRecord, 'deletedAt' | 'status'>): boolean {
+    return !board.deletedAt && board.status !== 'archived'
+}
+
+/** includeArchived：連封存／垃圾桶白板一起掃（只用在「這句待辦是不是已經有了」這類比對） */
+export function scanBoards(boards: BoardRecord[], opts?: { includeArchived?: boolean }): TaskItem[] {
     const items: TaskItem[] = []
     const seen = new Set<string>()
     for (const board of boards) {
+        if (!opts?.includeArchived && !boardHasLiveTasks(board)) continue
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {

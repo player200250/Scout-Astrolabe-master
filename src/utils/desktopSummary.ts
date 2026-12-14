@@ -10,6 +10,7 @@
 
 import type { BoardRecord } from '../db'
 import { getCardShapes } from './snapshot'
+import { boardHasLiveTasks } from './todoScan'
 import { findJournalCard } from './journalCards'
 import { toDateStr } from './date'
 import { isPastDue } from './dueStatus'
@@ -79,9 +80,9 @@ export function buildDesktopSummary(boards: BoardRecord[], today: string, now: n
     const items: DesktopTaskItem[] = []
     const weekEnd = addDays(today, DESKTOP_UPCOMING_DAYS)
     const upcoming: DesktopTaskItem[] = []
-    // 跟側邊欄徽章（countDueTodos）同一個範圍：所有白板都算，數字才對得上
+    // 跟側邊欄徽章（countDueTodos）同一個範圍：封存與垃圾桶白板不算（boardHasLiveTasks），數字才對得上
     for (const board of boards) {
-        if (board.deletedAt) continue
+        if (!boardHasLiveTasks(board)) continue
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {

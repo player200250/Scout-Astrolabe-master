@@ -172,7 +172,7 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
 
     /** 週回顧卡「下週目標」那一段的每一行；已經是某張待辦卡裡的項目就標成已轉 */
     const goals = useMemo(() => extractNextWeekGoals(weekCard?.text ?? ''), [weekCard?.text])
-    const existingTodoTexts = useMemo(() => new Set(scanBoards(boards).map(t => t.todoText.trim())), [boards])
+    const existingTodoTexts = useMemo(() => new Set(scanBoards(boards, { includeArchived: true }).map(t => t.todoText.trim())), [boards])
     const goalDue = goalDueDate(weekStart, new Date())
     const mdLabel = (ds: string) => `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}`
     const goalDueLabel = mdLabel(goalDue)
