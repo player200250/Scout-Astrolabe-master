@@ -15,6 +15,7 @@
 import type { BoardRecord } from '../db'
 import { toDateStr as dateStr } from './date'
 import { getCardShapes } from './snapshot'
+import { boardHasLiveTasks } from './todoScan'
 import type { DayTodo } from './calendarEvents'
 
 // 2026-09-29：原本是五種檢視，其中 'hour' 是單日 24 小時軸，而 'day' 是議程清單。
@@ -127,7 +128,8 @@ export function buildDayTimeline(boards: BoardRecord[], date: Date): DayTimeline
             if (board.isJournal && shape.props.type === 'journal' && shape.props.journalDate === ds) {
                 out.hasJournal = true
             }
-            if (shape.props.type === 'todo') {
+            // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
+            if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
                     const ref = { boardId: board.id, shapeId: shape.id, todoId: t.id }
                     const startMin = t.scheduledStart?.startsWith(ds) ? slotMinutes(t.scheduledStart) : null
@@ -172,7 +174,8 @@ export function buildYearDensity(boards: BoardRecord[], year: number): Map<strin
             if (board.isJournal && shape.props.type === 'journal' && shape.props.journalDate?.startsWith(prefix)) {
                 bump(shape.props.journalDate)
             }
-            if (shape.props.type === 'todo') {
+            // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
+            if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
                     if (t.dueDate?.startsWith(prefix)) bump(t.dueDate)
                 }

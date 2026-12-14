@@ -1,22 +1,94 @@
 // src/components/card-shape/sub-components/TodoContent.tsx
-import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
+import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react'
+import type { RefObject } from 'react'
 import { useEditor } from 'tldraw'
 import { useIsDarkMode } from '@tldraw/editor'
 import type { TLCardShape, TodoItem } from '../type/CardShape'
 import { blockCanvasPointerDown } from '../nativeInputGuards'
 import { isPastDue, isDueToday } from '../../../utils/dueStatus'
 import { getTodayStr } from '../../../utils/date'
+import { grownHeight, shrunkHeight } from '../../../utils/todoCardHeight'
 
 // 常數定義
 const ITEM_HEIGHT = 28
-const CARD_MIN_HEIGHT = 120
-
-const calculateNewHeight = (todosCount: number, editing: boolean) => {
-    const BASE_PADDING = 80
-    const listHeight = todosCount * ITEM_HEIGHT
-    const addAreaHeight = editing ? 48 : 0
-    return Math.max(CARD_MIN_HEIGHT, BASE_PADDING + listHeight + addAreaHeight)
+/** 編輯單項用的 textarea：跟著內容長高；Enter＝完成，不允許換行（待辦項目是一行字） */
+const autoSize = (el: HTMLTextAreaElement | null) => {
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
 }
+
+/**
+ * 卡片高度跟著內容走（2026-12-14 開發 8）：原本用「80 + 項目數 × 28」估，假設每項一行，
+ * 長文字換行後會被擠出卡外。改量實際內容：內容比可視區高多少，卡片就長高多少。
+ * - 只長不縮：避免量測抖動來回縮放；使用者手動拉高的高度也就自然保留。
+ *   唯一的例外是離開編輯時收回編輯中多長的部分（useShrinkAfterEdit）。
+ * - 不進 Ctrl+Z 歷史（history: 'ignore'）：剛打開白板就按 Ctrl+Z 不能動到高度（延續 v1.12.1）。
+ * - jsdom 沒有 ResizeObserver，直接略過。
+ */
+function useAutoGrowHeight(
+    editor: ReturnType<typeof useEditor>,
+    id: TLCardShape['id'],
+    viewportRef: RefObject<HTMLDivElement | null>,
+    contentRef: RefObject<HTMLDivElement | null>,
+) {
+    useLayoutEffect(() => {
+        const viewport = viewportRef.current
+        const content = contentRef.current
+        if (!viewport || !content || typeof ResizeObserver === 'undefined') return
+        const measure = () => {
+            // 寬度變了（出現捲軸、日期換行）textarea 要重算高度，不然長文字被裁一截
+            content.querySelectorAll('textarea').forEach(autoSize)
+            const shape = editor.getShape<TLCardShape>(id)
+            if (!shape) return
+            const nextH = grownHeight(content.offsetHeight, viewport.clientHeight, shape.props.h)
+            if (nextH === null) return
+            editor.run(() => {
+                editor.updateShape({ id, type: 'card', props: { h: nextH } })
+            }, { history: 'ignore' })
+        }
+        const ro = new ResizeObserver(measure)
+        ro.observe(viewport)
+        ro.observe(content)
+        return () => ro.disconnect()
+    }, [editor, id, viewportRef, contentRef])
+}
+
+/**
+ * 進入編輯前的高度。放模組層而非 ref：有標籤的卡進出編輯時 CardContent 會換外層、TodoContent 重新掛載
+ */
+const heightBeforeEdit = new Map<string, number>()
+
+/** 離開編輯時把編輯中多長的收回（不低於進入編輯前），見 shrunkHeight */
+function useShrinkAfterEdit(
+    editor: ReturnType<typeof useEditor>,
+    id: TLCardShape['id'],
+    isEditing: boolean,
+    viewportRef: RefObject<HTMLDivElement | null>,
+    contentRef: RefObject<HTMLDivElement | null>,
+) {
+    useLayoutEffect(() => {
+        if (isEditing) {
+            if (!heightBeforeEdit.has(id)) {
+                const h = editor.getShape<TLCardShape>(id)?.props.h
+                if (h !== undefined) heightBeforeEdit.set(id, h)
+            }
+            return
+        }
+        const floor = heightBeforeEdit.get(id)
+        heightBeforeEdit.delete(id)
+        const viewport = viewportRef.current
+        const content = contentRef.current
+        const shape = editor.getShape<TLCardShape>(id)
+        if (floor === undefined || !viewport || !content || !shape) return
+        const nextH = shrunkHeight(content.offsetHeight, viewport.clientHeight, shape.props.h, floor)
+        if (nextH === null) return
+        editor.run(() => {
+            editor.updateShape({ id, type: 'card', props: { h: nextH } })
+        }, { history: 'ignore' })
+    }, [editor, id, isEditing, viewportRef, contentRef])
+}
+
 
 // 到期日狀態計算
 const getDueDateStatus = (dueDate: string | undefined): { label: string; color: string; bg: string } | null => {
@@ -50,18 +122,16 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
     const borderColor = isDarkSurface ? '#334155' : '#eee'
 
     const containerRef = useRef<HTMLDivElement>(null)
+    const listRef = useRef<HTMLDivElement>(null)
+    const listContentRef = useRef<HTMLDivElement>(null)
     const [newText, setNewText] = useState('')
+    useAutoGrowHeight(editor, id, listRef, listContentRef)
+    useShrinkAfterEdit(editor, id, isEditing, listRef, listContentRef)
 
+    // 高度交給 useAutoGrowHeight，這裡只改內容
     const updateTodos = useCallback((newTodos: TodoItem[]) => {
-        editor.updateShape({
-            id,
-            type: 'card',
-            props: {
-                todos: newTodos,
-                h: calculateNewHeight(newTodos.length, isEditing)
-            }
-        })
-    }, [editor, id, isEditing])
+        editor.updateShape({ id, type: 'card', props: { todos: newTodos } })
+    }, [editor, id])
 
     const toggle = useCallback((todoId: string) => {
         const updated = todos.map(t => t.id === todoId ? { ...t, checked: !t.checked } : t)
@@ -125,7 +195,9 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                height: '100%',
+                // height:100% 給非 flex 的外層用；在卡片的 flex 欄裡（編輯時上方多一條屬性列）改由
+                // flex 只吃剩下的高度，否則內容會超出卡底被裁掉、自動長高也量不到（開發 8 實機抓到）
+                height: '100%', flex: '1 1 0', minHeight: 0,
                 outline: 'none',
                 padding: '14px 16px'
             }}
@@ -160,36 +232,47 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
             )}
 
             {/* 列表區域 */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto', flexGrow: 1 }}>
+            {/* 不用捲軸：卡片會長到裝得下；捲軸忽隱忽現會改變寬度、害 textarea 高度算錯 */}
+            <div ref={listRef} style={{ overflow: 'hidden', flexGrow: 1, minHeight: 0 }}>
+             <div ref={listContentRef} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {todos.map(t => {
                     const dueDateStatus = getDueDateStatus(t.dueDate ?? undefined)
                     return (
-                        <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: ITEM_HEIGHT }}>
+                        <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minHeight: ITEM_HEIGHT, flexWrap: isEditing ? 'wrap' : 'nowrap' }}>
                             <input
                                 type="checkbox"
                                 checked={t.checked}
                                 onChange={() => toggle(t.id)}
                                 onPointerDown={(e) => e.stopPropagation()}
-                                style={{ cursor: isEditing ? 'pointer' : 'default', transform: 'scale(1.1)', flexShrink: 0 }}
+                                style={{ cursor: isEditing ? 'pointer' : 'default', transform: 'scale(1.1)', flexShrink: 0, marginTop: 6 }}
                             />
 
                             {isEditing ? (
                                 <>
-                                    <input
-                                        type="text"
+                                    <textarea
+                                        ref={autoSize}
+                                        rows={1}
                                         defaultValue={t.text}
+                                        onInput={(e) => autoSize(e.currentTarget)}
                                         onBlur={(e) => {
-                                            updateTodoText(t.id, e.target.value)
+                                            // 貼上的換行收成空白：待辦項目是一行字
+                                            updateTodoText(t.id, e.target.value.replace(/\s*\n\s*/g, ' '))
                                         }}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+                                        }}
                                         onPointerDown={(e) => e.stopPropagation()}
                                         style={{
-                                            flex: 1, border: 'none', outline: 'none', fontSize: 15, background: 'transparent',
+                                            border: 'none', outline: 'none', fontSize: 15, background: 'transparent',
                                             textDecoration: t.checked ? 'line-through' : 'none',
                                             color: t.checked ? mutedColor : textColor,
-                                            minWidth: 40,
+                                            // 窄卡（預設 240）放不下文字＋日期時，日期與 × 換到下一行，文字框不被擠成一條
+                                            flex: '1 1 120px', minWidth: 0, resize: 'none', overflow: 'hidden',
+                                            fontFamily: 'inherit', lineHeight: 1.45, padding: '3px 0',
+                                            overflowWrap: 'anywhere',
                                         }}
                                     />
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
                                     {/* 日期選擇器 */}
                                     <input
                                         ref={blockCanvasPointerDown}
@@ -208,16 +291,17 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                             padding: '1px 3px',
                                             cursor: 'pointer',
                                             flexShrink: 0,
-                                            width: 108,
+                                            width: 108, marginTop: 4,
                                         }}
                                     />
                                     <button
                                         onClick={() => deleteTodo(t.id)}
                                         onPointerDown={(e) => e.stopPropagation()}
-                                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: mutedColor, fontSize: 18, flexShrink: 0 }}
+                                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: mutedColor, fontSize: 18, flexShrink: 0, lineHeight: 1, marginTop: 4 }}
                                     >
                                         &times;
                                     </button>
+                                    </div>
                                 </>
                             ) : (
                                 <>
@@ -225,7 +309,8 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                         flex: 1, fontSize: 15,
                                         textDecoration: t.checked ? 'line-through' : 'none',
                                         color: t.checked ? mutedColor : textColor,
-                                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                        lineHeight: 1.45, padding: '3px 0',
+                                        whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: 0,
                                     }}>
                                         {t.text}
                                     </span>
@@ -239,7 +324,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                             padding: '1px 5px',
                                             flexShrink: 0,
                                             border: `1px solid ${dueDateStatus.color}33`,
-                                            whiteSpace: 'nowrap',
+                                            whiteSpace: 'nowrap', marginTop: 5,
                                         }}>
                                             {dueDateStatus.label}
                                         </span>
@@ -271,6 +356,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                         />
                     </div>
                 )}
+             </div>
             </div>
         </div>
     )

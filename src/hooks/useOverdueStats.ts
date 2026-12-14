@@ -10,6 +10,7 @@
 import { useMemo } from 'react'
 import type { BoardRecord } from '../db'
 import { getCardShapes } from '../utils/snapshot'
+import { boardHasLiveTasks } from '../utils/todoScan'
 import { getTodayStr } from '../utils/date'
 import { isOverdue, isOpenDueToday } from '../utils/dueStatus'
 
@@ -24,6 +25,7 @@ export function countDueTodos(boards: BoardRecord[], todayStr: string): OverdueS
     let overdueCount = 0
     let todayCount = 0
     for (const board of boards) {
+        if (!boardHasLiveTasks(board)) continue
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {

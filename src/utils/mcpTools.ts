@@ -9,6 +9,7 @@
 
 import type { BoardRecord } from '../db'
 import { getCardShapes } from './snapshot'
+import { boardHasLiveTasks } from './todoScan'
 import { buildCardSearchText, buildSearchIndex, searchFromIndex } from './searchIndex'
 import type { SnapshotTodo } from './snapshot'
 import { isOverdue, isOpenDueToday } from './dueStatus'
@@ -277,7 +278,8 @@ export function searchCards(boards: BoardRecord[], query: string) {
 
 export function listTodos(boards: BoardRecord[], filter: TodoFilter, today: string) {
     const items = []
-    for (const board of live(boards)) {
+    // 跟任務中心同一個範圍：封存白板的待辦不列（boardHasLiveTasks）
+    for (const board of boards.filter(boardHasLiveTasks)) {
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import type { BoardRecord } from '../db'
 import { getCardShapes } from '../utils/snapshot'
+import { boardHasLiveTasks } from '../utils/todoScan'
 import { getTodayStr, formatRelativeDate, toDateStr, getISOWeekNumber } from '../utils/date'
 import { stripHtml } from '../utils/stringUtils'
 import { inboxLineText } from '../utils/inboxTriage'
@@ -71,6 +72,7 @@ export function Dashboard({
         let todayCount = 0
         let weekDoneCount = 0
         for (const board of boards) {
+            if (!boardHasLiveTasks(board)) continue
             for (const shape of getCardShapes(board.snapshot)) {
                 if (shape.props.type !== 'todo') continue
                 for (const t of shape.props.todos ?? []) {
@@ -98,7 +100,7 @@ export function Dashboard({
             text: string; isOverdue: boolean
         }> = []
         for (const board of boards) {
-            if (board.isHome || board.isInbox) continue
+            if (board.isHome || board.isInbox || !boardHasLiveTasks(board)) continue
             for (const shape of getCardShapes(board.snapshot)) {
                 if (shape.props.type !== 'todo') continue
                 for (const t of shape.props.todos ?? []) {

@@ -5,6 +5,7 @@
 import type { BoardRecord } from '../db'
 import { toDateStr as dateStr } from './date'
 import { getCardShapes } from './snapshot'
+import { boardHasLiveTasks } from './todoScan'
 
 export interface DayTodo { text: string; checked: boolean }
 export interface DayEvents { hasJournal: boolean; todos: DayTodo[]; boardActivity: number }
@@ -29,7 +30,8 @@ export function buildMonthEvents(boards: BoardRecord[], year: number, month: num
             if (board.isJournal && shape.props.type === 'journal' && shape.props.journalDate?.startsWith(prefix)) {
                 get(shape.props.journalDate).hasJournal = true
             }
-            if (shape.props.type === 'todo') {
+            // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
+            if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
                     if (t.dueDate?.startsWith(prefix)) {
                         get(t.dueDate).todos.push({ text: t.text ?? '', checked: !!t.checked })
@@ -68,7 +70,8 @@ export function buildAgenda(boards: BoardRecord[], date: Date): AgendaData {
             if (board.isJournal && shape.props.type === 'journal' && shape.props.journalDate === ds && !journalCard) {
                 journalCard = { boardId: board.id, shapeId: shape.id, text: shape.props.text ?? '' }
             }
-            if (shape.props.type === 'todo') {
+            // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
+            if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
                     if (t.dueDate === ds) {
                         todos.push({ boardId: board.id, boardName: board.name, shapeId: shape.id, todoText: t.text ?? '', checked: !!t.checked, x: shape.x ?? 0, y: shape.y ?? 0 })

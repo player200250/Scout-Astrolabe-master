@@ -2,7 +2,7 @@
 //
 // 原本是右側 360px 抽屜＋分頁；改成全螢幕後五個時間分組直接攤成五欄，分頁就不需要了。
 // 「無截止日」原本要點開才看得到（驗收時 71 項很難找），現在是第五欄，已完成預設藏起來。
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react'
 import type { BoardRecord } from '../db'
 import { getTodayStr, getWeekLaterStr, formatDueDate } from '../utils/date'
 import { scanBoards, type TaskItem } from '../utils/todoScan'
@@ -37,8 +37,22 @@ interface TaskCardProps {
     isDragging?: boolean
 }
 
-function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
+export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
     const config = GROUP_CONFIG[getGroupKey(item.dueDate || undefined, todayStr, weekStr)]
+    // 長文字：兩行截斷時才出現「展開」；只展開這一項，不跳白板
+    const textRef = useRef<HTMLDivElement>(null)
+    const [expanded, setExpanded] = useState(false)
+    const [truncated, setTruncated] = useState(false)
+    useLayoutEffect(() => {
+        const el = textRef.current
+        if (!el || expanded) return
+        const check = () => setTruncated(el.scrollHeight > el.clientHeight + 1)
+        check()
+        if (typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(check)
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [expanded, item.todoText])
 
     return (
         <div
@@ -73,13 +87,16 @@ function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart, onDra
                 }}>
                     {item.checked && <span style={{ color: 'white', display: 'flex' }}><Icon name="check" /></span>}
                 </div>
-                {/* 最多兩行：欄窄，只放一行常看不出是哪一項 */}
-                <div style={{
+                {/* 最多兩行：欄窄，只放一行常看不出是哪一項。被截斷時下方有「展開」 */}
+                <div ref={textRef} data-testid="task-text" style={{
                     flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45,
                     color: item.checked ? '#aaa' : T.textPrimary,
                     textDecoration: item.checked ? 'line-through' : 'none',
-                    display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden', wordBreak: 'break-word',
+                    ...(expanded ? {} : {
+                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                    }),
+                    wordBreak: 'break-word', overflowWrap: 'anywhere',
                 }}>
                     {item.todoText}
                 </div>
@@ -113,6 +130,15 @@ function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart, onDra
                     </span>
                 )}
                 <span style={{ flex: 1 }} />
+                {(truncated || expanded) && (
+                    <button
+                        onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
+                        style={{
+                            fontSize: 11, color: T.textMuted, background: 'none',
+                            border: 'none', padding: '2px 4px', cursor: 'pointer', flexShrink: 0,
+                        }}
+                    >{expanded ? '收起' : '展開'}</button>
+                )}
                 {onFocus && !item.checked && (
                     // 常駐：原本只在 hover 時出現，驗收發現要先捲動才叫得出來。
                     <button
