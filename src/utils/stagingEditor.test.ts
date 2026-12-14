@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { Editor, createTLStore, defaultShapeUtils, defaultBindingUtils, defaultTools, createShapeId } from 'tldraw'
 import type { TLShapeId } from 'tldraw'
 import { stagedVisibility, stageMeta, isStaged } from './staging'
-import { placeStagedShape, guardStagedSelection } from './stagingEditor'
+import { placeStagedShape, guardStagedSelection, unstageToStaging } from './stagingEditor'
 
 let editor: Editor
 let unguard: () => void
@@ -95,5 +95,34 @@ describe('placeStagedShape', () => {
         expect(placeStagedShape(editor, normal, { x: 1, y: 1 })).toBe(false)
         expect(placeStagedShape(editor, createShapeId('nope') as TLShapeId, { x: 1, y: 1 })).toBe(false)
         expect(editor.getShape(normal)!.x).toBe(500)
+    })
+})
+
+describe('收回暫存區', () => {
+    it('畫布上的卡標回暫存、取消選取；Ctrl+Z 一步回到畫布', () => {
+        editor.select(normal)
+        expect(unstageToStaging(editor, [normal], '作品集', 99)).toBe(1)
+        const s = editor.getShape(normal)!
+        expect(isStaged(s)).toBe(true)
+        expect(s.meta).toMatchObject({ stagedAt: 99, stagedFrom: '作品集' })
+        expect(editor.getSelectedShapeIds()).toEqual([])
+        editor.undo()
+        expect(isStaged(editor.getShape(normal))).toBe(false)
+    })
+
+    it('放上白板再收回：沿用原本的來源', () => {
+        placeStagedShape(editor, staged, { x: 10, y: 10 })
+        unstageToStaging(editor, [staged], '作品集', 99)
+        expect(editor.getShape(staged)!.meta).toMatchObject({ staged: true, stagedFrom: '收件匣', stagedAt: 99 })
+    })
+
+    it('多張一起收回；已在暫存的不算', () => {
+        placeStagedShape(editor, staged, { x: 10, y: 10 })
+        const other = createShapeId('other')
+        editor.createShapes([{ id: other, type: 'geo', x: 900, y: 0 }])
+        expect(unstageToStaging(editor, [staged, normal, other], '板', 5)).toBe(3)
+        expect(unstageToStaging(editor, [staged], '板', 6)).toBe(0)
+        editor.undo()
+        expect([staged, normal, other].map(id => isStaged(editor.getShape(id)))).toEqual([false, false, false])
     })
 })

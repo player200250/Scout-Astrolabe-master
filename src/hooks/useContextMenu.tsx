@@ -17,6 +17,7 @@ import type { IconName } from '../components/ui/icons'
 import { alignShapes } from '../utils/align'
 import { isPausedTodo, setPausedInTodos } from '../utils/todoPause'
 import { getTodayStr } from '../utils/date'
+import { unstageToStaging } from '../utils/stagingEditor'
 
 // ── Alignment helpers ───────────────────────────────────────────────────────
 
@@ -430,6 +431,16 @@ export function useContextMenu({
                             setMenu(null)
                             setSaveTemplateState({ defaultName: getDefaultTemplateName(cardContent), cardContent })
                         },
+                    })
+                }
+
+                // 收回暫存區（放上白板的反向）。收件匣沒有暫存區
+                if (!isInboxBoard) {
+                    items.push({
+                        icon: 'restage',
+                        label: opCount > 1 ? `收回 ${opCount} 張到暫存區` : '收回暫存區',
+                        divider: true,
+                        action: () => { unstageToStaging(editor, idsToOperate, boardName || '這塊白板', Date.now()) },
                     })
                 }
 
