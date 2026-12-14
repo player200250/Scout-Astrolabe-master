@@ -11,3 +11,15 @@ export function grownHeight(contentH: number, viewportH: number, currentH: numbe
     const next = Math.min(AUTO_GROW_MAX_H, currentH + overflow)
     return next > currentH ? next : null
 }
+
+/**
+ * 離開編輯時收回：編輯中多出的新增列、窄欄位撐高的部分要退掉，
+ * 但不低於進入編輯前的高度（手動拉高的保留）。回傳 null＝不用改
+ */
+export function shrunkHeight(contentH: number, viewportH: number, currentH: number, floorH: number): number | null {
+    if (viewportH <= 0) return null
+    const slack = Math.floor(viewportH - contentH)
+    if (slack <= 1) return null
+    const next = Math.max(floorH, currentH - slack)
+    return next < currentH ? next : null
+}
