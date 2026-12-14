@@ -180,6 +180,46 @@ describe('useBoardAutosave — 縮圖不擋存檔', () => {
     })
 })
 
+describe('useBoardAutosave — 視窗看不見時', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+    const hide = () => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+    it('藏著時沒收到變更通知（tldraw 的 rAF 不跑）也照樣補存：卸載＝切板', () => {
+        const f = fakeStore()
+        const { onSave, unmount } = mount('A', f)
+        hide()
+        f.state.content = 'changed-in-background'   // 改了內容，但 listener 沒被叫到
+        unmount()
+        expect(onSave).toHaveBeenCalledTimes(1)
+        expect(contentOf(onSave.mock.calls[0][0])).toBe('changed-in-background')
+    })
+
+    it('藏著時 pagehide（從托盤結束）也補存', () => {
+        const f = fakeStore()
+        const { onSave } = mount('A', f)
+        hide()
+        window.dispatchEvent(new Event('pagehide'))
+        expect(onSave).toHaveBeenCalledTimes(1)
+    })
+
+    it('改完 0.5 秒內視窗就藏起來 ⇒ 立刻寫掉，不等 debounce', () => {
+        const f = fakeStore()
+        const { onSave } = mount('A', f)
+        act(() => { f.change('v1') })
+        hide()
+        document.dispatchEvent(new Event('visibilitychange'))
+        expect(onSave).toHaveBeenCalledTimes(1)
+        expect(contentOf(onSave.mock.calls[0][0])).toBe('v1')
+    })
+
+    it('看得見、沒變更 ⇒ 卸載不寫（原行為不變）', () => {
+        const { onSave, unmount } = mount('A')
+        unmount()
+        expect(onSave).not.toHaveBeenCalled()
+    })
+})
+
 describe('useBoardAutosave — 外部觸發的補存', () => {
     beforeEach(() => { vi.useFakeTimers() })
     afterEach(() => { vi.useRealTimers() })

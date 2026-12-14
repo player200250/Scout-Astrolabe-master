@@ -16,6 +16,10 @@
 // 6. **縮圖不能擋住存檔。** 視窗藏起來（收進托盤、最小化）時 renderer 不畫圖，PNG 匯出可能永遠不回來；
 //    以前每次存檔都 await 它 ⇒ 之後所有存檔一起卡住（MCP 在背景改開著的白板時踩到）。
 //    現在：視窗看不見就不產縮圖（沿用舊的）；看得見也最多等 THUMBNAIL_TIMEOUT_MS，逾時照樣存。
+// 7. **視窗看不見時，tldraw 根本不會通知變更。** store.listen 的回呼排在 requestAnimationFrame 上，
+//    視窗藏起來 rAF 不跑 ⇒ 背景裡（MCP、事件）對 editor 的改動，要等視窗再出現才會觸發存檔（12/14 實機量到）。
+//    平常沒事（視窗一出現就補存），但「藏著就結束 App／切板」會漏 ⇒ 看不見時的補存一律直接存，不看 dirty；
+//    視窗要藏起來那一刻也先把待存的寫掉。
 import { useEffect, useRef } from 'react'
 import type { TLEditorSnapshot } from 'tldraw'
 import { onAppEvent } from '../utils/appEvents'
@@ -99,7 +103,8 @@ export function useBoardAutosave({ store, boardId, getSnapshot, onSave, getThumb
         /** 立刻寫掉待存變更（不等縮圖）。卸載、離開頁面時用。 */
         const flush = () => {
             if (timer) { clearTimeout(timer); timer = null }
-            if (!dirty) return
+            // 看不見時 dirty 不可信（規則 7）：寧可多寫一次
+            if (!dirty && document.visibilityState !== 'hidden') return
             dirty = false
             const snapshot = takeSnapshot()
             if (!snapshot) return
@@ -116,11 +121,14 @@ export function useBoardAutosave({ store, boardId, getSnapshot, onSave, getThumb
         const offFlushEvent = onAppEvent('flush-pending-board-save', () => flush())
         // 關閉視窗／重新載入：盡力而為（IndexedDB 寫入在頁面卸載時不保證完成）
         window.addEventListener('pagehide', flush)
+        const onVisibility = () => { if (document.visibilityState === 'hidden' && dirty) flush() }
+        document.addEventListener('visibilitychange', onVisibility)
 
         return () => {
             offStore()
             offFlushEvent()
             window.removeEventListener('pagehide', flush)
+            document.removeEventListener('visibilitychange', onVisibility)
             flush()
         }
     }, [store])
