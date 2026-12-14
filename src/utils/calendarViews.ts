@@ -17,6 +17,7 @@ import { toDateStr as dateStr } from './date'
 import { getCardShapes } from './snapshot'
 import { boardHasLiveTasks } from './todoScan'
 import type { DayTodo } from './calendarEvents'
+import { isPausedTodo } from './todoPause'
 
 // 2026-09-29：原本是五種檢視，其中 'hour' 是單日 24 小時軸，而 'day' 是議程清單。
 // 兩個都是「看一天」，名字卻分成「小時」與「日」，且議程清單以 Journal 開頭，
@@ -131,6 +132,7 @@ export function buildDayTimeline(boards: BoardRecord[], date: Date): DayTimeline
             // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
             if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
+                    if (isPausedTodo(t)) continue
                     const ref = { boardId: board.id, shapeId: shape.id, todoId: t.id }
                     const startMin = t.scheduledStart?.startsWith(ds) ? slotMinutes(t.scheduledStart) : null
                     // 當天已排時段的就只出現在時段格，不在全天列再列一次（P2-7）
@@ -177,6 +179,7 @@ export function buildYearDensity(boards: BoardRecord[], year: number): Map<strin
             // 封存／垃圾桶白板的待辦不上行事曆（白板活動照算，那是歷史）
             if (shape.props.type === 'todo' && boardHasLiveTasks(board)) {
                 for (const t of shape.props.todos ?? []) {
+                    if (isPausedTodo(t)) continue
                     if (t.dueDate?.startsWith(prefix)) bump(t.dueDate)
                 }
             }

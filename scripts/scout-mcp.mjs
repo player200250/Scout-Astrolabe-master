@@ -38,8 +38,8 @@ const TOOLS = [
   },
   {
     name: 'list_todos',
-    description: '列出待辦項目，依到期日排序（最多 200 筆）。filter：overdue＝逾期未完成、today＝今天到期未完成、open＝所有未完成（預設）、all＝全部。',
-    inputSchema: { type: 'object', properties: { filter: { type: 'string', enum: ['overdue', 'today', 'open', 'all'] } } },
+    description: '列出待辦項目，依到期日排序（最多 200 筆）。filter：overdue＝逾期未完成、today＝今天到期未完成、open＝所有未完成（預設）、paused＝暫緩中（⏸）、all＝全部。open／overdue／today 不含暫緩項目；每項附 paused。',
+    inputSchema: { type: 'object', properties: { filter: { type: 'string', enum: ['overdue', 'today', 'open', 'paused', 'all'] } } },
   },
   {
     name: 'add_to_inbox',
@@ -62,6 +62,15 @@ const TOOLS = [
       type: 'object',
       properties: { boardId: id, cardId: id, todoId: id, dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD 或 null' } },
       required: ['boardId', 'cardId', 'todoId', 'dueDate'],
+    },
+  },
+  {
+    name: 'set_todo_paused',
+    description: '暫緩（⏸）或恢復一個待辦項目。暫緩＝先收起來、之後還要做：不出現在任務中心、行事曆、逾期提醒，只在週回顧「將來／也許」。已勾的項目不能暫緩。恢復時截止日若已過會清成無截止日。',
+    inputSchema: {
+      type: 'object',
+      properties: { boardId: id, cardId: id, todoId: id, paused: { type: 'boolean' } },
+      required: ['boardId', 'cardId', 'todoId', 'paused'],
     },
   },
   {

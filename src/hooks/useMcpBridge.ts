@@ -161,12 +161,21 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     return { ok: true, data: { restored: true, boardId: restored.boardId, boardName: restored.boardName } }
                 }
                 case 'set_todo_checked':
-                case 'set_todo_due': {
-                    const change: TodoChange = args.tool === 'set_todo_checked' ? { checked: args.checked } : { dueDate: args.dueDate }
+                case 'set_todo_due':
+                case 'set_todo_paused': {
+                    const change: TodoChange = args.tool === 'set_todo_checked' ? { checked: args.checked }
+                        : args.tool === 'set_todo_paused' ? { paused: args.paused }
+                        : { dueDate: args.dueDate }
                     const settled = waitForBoards()
                     if (!h.onEditTodo(args.boardId, args.cardId, args.todoId, change)) {
                         settleRef.current = null
-                        return { ok: false, error: '找不到這個待辦（白板、卡片或項目 id 不對，或白板在垃圾桶）' }
+                        return {
+                            ok: false,
+                            error: args.tool === 'set_todo_paused'
+                                // 狀態沒變也會走到這裡（已勾的不能暫緩、本來就是這個狀態）
+                                ? '沒有改到：找不到這個待辦，或它已勾選（已勾的不能暫緩），或本來就是這個狀態'
+                                : '找不到這個待辦（白板、卡片或項目 id 不對，或白板在垃圾桶）',
+                        }
                     }
                     await settled
                     return { ok: true, data: { done: true } }

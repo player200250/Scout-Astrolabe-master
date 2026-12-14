@@ -14,6 +14,7 @@ import { getSnapshotStore, withUpdatedStore } from './snapshot'
 import type { TLEditorSnapshot } from 'tldraw'
 import { stampUpdated, withCheckedAt } from './cardActivity'
 import type { TodoItem } from '../components/card-shape/type/CardShape'
+import { pauseTodoItem, resumeTodoItem, clearPauseOnCheck } from './todoPause'
 
 /**
  * 只改一張 shape 的 props，其餘原封不動；找不到那張卡就回原 snapshot。
@@ -56,7 +57,8 @@ export function toggleTodo(
         const next = (todos as { id?: string }[]).map(t => {
             if (t?.id !== todoId) return t
             hit = true
-            return { ...t, checked }
+            // 勾掉時一併清掉暫緩（週回顧「✓ 不做了」也走這裡）
+            return checked ? clearPauseOnCheck({ ...t, checked } as TodoItem) : { ...t, checked }
         })
         if (!hit) return null
         return { ...props, todos: withCheckedAt(todos as TodoItem[], next as TodoItem[], Date.now()) }
@@ -133,6 +135,32 @@ export function setTodoSchedule(
             return rest
         })
         return hit ? { ...props, todos: next } : null
+    })
+}
+
+/**
+ * 暫緩／恢復一個待辦項目（規則見 todoPause.ts）。恢復時截止日已過會清成 null。
+ * 已勾的項目不能暫緩；狀態沒變就回傳原 snapshot。
+ */
+export function setTodoPaused(
+    snapshot: TLEditorSnapshot,
+    shapeId: string,
+    todoId: string,
+    paused: boolean,
+    todayStr: string,
+    now: Date = new Date(),
+): TLEditorSnapshot {
+    return patchCardProps(snapshot, shapeId, props => {
+        const todos = props.todos
+        if (!Array.isArray(todos)) return null
+        let changed = false
+        const next = (todos as TodoItem[]).map(t => {
+            if (t?.id !== todoId) return t
+            const n = paused ? pauseTodoItem(t, now) : resumeTodoItem(t, todayStr)
+            if (n !== t) changed = true
+            return n
+        })
+        return changed ? { ...props, todos: next } : null
     })
 }
 

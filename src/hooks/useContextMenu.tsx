@@ -15,6 +15,8 @@ import { ContextMenuUI, SaveTemplateModal, BatchAddTagModal } from '../component
 import type { MenuItem } from '../components/ContextMenu'
 import type { IconName } from '../components/ui/icons'
 import { alignShapes } from '../utils/align'
+import { isPausedTodo, setPausedInTodos } from '../utils/todoPause'
+import { getTodayStr } from '../utils/date'
 
 // ── Alignment helpers ───────────────────────────────────────────────────────
 
@@ -387,6 +389,34 @@ export function useContextMenu({
                         },
                     }))
                     items.push({ icon: 'cardTable', label: '欄數', action: () => {}, submenu: colSubmenu })
+                }
+
+                // 待辦卡：暫緩（⏸）／恢復。右鍵點在某一項上＝那一項；另有整張卡的版本。
+                // 走 editor.updateShape：可 Ctrl+Z，自動存檔照常
+                if (cardType === 'todo' && !isInMultiSelect) {
+                    const todos = shape.props.todos ?? []
+                    const setPaused = (target: string | 'all', paused: boolean) => {
+                        const next = setPausedInTodos(todos, target, paused, getTodayStr())
+                        if (next !== todos) editor.updateShape({ id: hitShape.id, type: 'card', props: { todos: next } })
+                    }
+                    const rowId = (e.target as Element | null)?.closest('[data-todo-id]')?.getAttribute('data-todo-id')
+                    const row = rowId ? todos.find(t => t.id === rowId) : undefined
+                    const pauseItems: MenuItem[] = []
+                    if (row && !row.checked) {
+                        pauseItems.push(isPausedTodo(row)
+                            ? { icon: 'play', label: '恢復這項', action: () => setPaused(row.id, false) }
+                            : { icon: 'pause', label: '暫緩這項', action: () => setPaused(row.id, true) })
+                    }
+                    if (todos.some(t => !t.checked && !isPausedTodo(t))) {
+                        pauseItems.push({ icon: 'pause', label: '暫緩整張卡未完成的項目', action: () => setPaused('all', true) })
+                    }
+                    if (todos.some(isPausedTodo)) {
+                        pauseItems.push({ icon: 'play', label: '恢復整張卡的暫緩項目', action: () => setPaused('all', false) })
+                    }
+                    if (pauseItems.length > 0) {
+                        pauseItems[0] = { ...pauseItems[0], divider: true }
+                        items.push(...pauseItems)
+                    }
                 }
 
                 // 存為模板：僅限純文字卡片

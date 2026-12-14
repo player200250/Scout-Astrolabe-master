@@ -8,6 +8,7 @@ import { blockCanvasPointerDown } from '../nativeInputGuards'
 import { isPastDue, isDueToday } from '../../../utils/dueStatus'
 import { getTodayStr } from '../../../utils/date'
 import { grownHeight, shrunkHeight } from '../../../utils/todoCardHeight'
+import { isPausedTodo, clearPauseOnCheck } from '../../../utils/todoPause'
 
 // 常數定義
 const ITEM_HEIGHT = 28
@@ -134,7 +135,8 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
     }, [editor, id])
 
     const toggle = useCallback((todoId: string) => {
-        const updated = todos.map(t => t.id === todoId ? { ...t, checked: !t.checked } : t)
+        // 勾掉時一併清掉暫緩
+        const updated = todos.map(t => t.id === todoId ? clearPauseOnCheck({ ...t, checked: !t.checked }) : t)
         updateTodos(updated)
     }, [todos, updateTodos])
 
@@ -237,8 +239,9 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
              <div ref={listContentRef} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {todos.map(t => {
                     const dueDateStatus = getDueDateStatus(t.dueDate ?? undefined)
+                    const paused = isPausedTodo(t)
                     return (
-                        <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minHeight: ITEM_HEIGHT, flexWrap: isEditing ? 'wrap' : 'nowrap' }}>
+                        <div key={t.id} data-todo-id={t.id} title={paused ? '暫緩中（右鍵可恢復）' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minHeight: ITEM_HEIGHT, flexWrap: isEditing ? 'wrap' : 'nowrap' }}>
                             <input
                                 type="checkbox"
                                 checked={t.checked}
@@ -308,14 +311,15 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                     <span style={{
                                         flex: 1, fontSize: 15,
                                         textDecoration: t.checked ? 'line-through' : 'none',
-                                        color: t.checked ? mutedColor : textColor,
+                                        color: t.checked || paused ? mutedColor : textColor,
+                                        fontStyle: paused ? 'italic' : 'normal',
                                         lineHeight: 1.45, padding: '3px 0',
                                         whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: 0,
                                     }}>
-                                        {t.text}
+                                        {paused && '⏸ '}{t.text}
                                     </span>
-                                    {/* 到期日 badge（未完成才顯示） */}
-                                    {dueDateStatus && !t.checked && (
+                                    {/* 到期日 badge（未完成、沒暫緩才顯示） */}
+                                    {dueDateStatus && !t.checked && !paused && (
                                         <span style={{
                                             fontSize: 10, fontWeight: 500,
                                             color: dueDateStatus.color,

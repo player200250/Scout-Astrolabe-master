@@ -28,6 +28,7 @@ export function groupTasks(
     const out: Record<GroupKey, TaskItem[]> = { overdue: [], today: [], week: [], later: [], noduedate: [] }
     for (const item of items) {
         if (!showDone && item.checked) continue
+        if (item.paused) continue // 暫緩中的只放在底部「暫緩中 N 項」
         if (!matchesQuery(item, query)) continue
         out[getGroupKey(item.dueDate || undefined, todayStr, weekStr)].push(item)
     }

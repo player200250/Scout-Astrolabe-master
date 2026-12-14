@@ -2,7 +2,8 @@
 // 任務中心長文字：兩行截斷時才有「展開」；點了只展開這一項、不跳白板（開發 8）
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { TaskCard } from './TaskCenter'
+import { TaskCard, TaskCenter } from './TaskCenter'
+import type { BoardRecord } from '../db'
 import type { TaskItem } from '../utils/todoScan'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -40,5 +41,39 @@ describe('TaskCard 展開', () => {
         fireEvent.click(screen.getByText('收起'))
         expect(screen.getByTestId('task-text').style.webkitLineClamp).toBe('2')
         expect(onJump).not.toHaveBeenCalled()
+    })
+})
+
+describe('TaskCenter 暫緩', () => {
+    const boards = [{
+        id: 'b', name: '板', thumbnail: null, updatedAt: 0,
+        snapshot: {
+            document: {
+                store: {
+                    'shape:c': {
+                        typeName: 'shape', id: 'shape:c', type: 'card', x: 0, y: 0, parentId: 'page:page',
+                        props: { type: 'todo', text: '卡', todos: [
+                            { id: 'a', text: '一般項目', checked: false },
+                            { id: 'p', text: '暫緩項目', checked: false, paused: true },
+                        ] },
+                    },
+                },
+                schema: { schemaVersion: 2, sequences: {} },
+            },
+            session: {},
+        },
+    }] as unknown as BoardRecord[]
+
+    it('分組不列暫緩；底部「暫緩中 1 項」點開才看得到，可恢復；一般項目有「暫緩」鈕', () => {
+        const onResume = vi.fn(), onPause = vi.fn()
+        render(<TaskCenter boards={boards} onJump={vi.fn()} onClose={vi.fn()} onPause={onPause} onResume={onResume} />)
+        expect(screen.queryByText('⏸ 暫緩項目')).toBeNull()
+        expect(screen.getAllByTestId('task-text').map(e => e.textContent)).toEqual(['一般項目'])
+        fireEvent.click(screen.getByText(/暫緩中 1 項/))
+        expect(screen.getByText('⏸ 暫緩項目')).toBeTruthy()
+        fireEvent.click(screen.getByText('恢復'))
+        expect(onResume).toHaveBeenCalledWith(expect.objectContaining({ todoId: 'p' }))
+        fireEvent.click(screen.getByText('暫緩'))
+        expect(onPause).toHaveBeenCalledWith(expect.objectContaining({ todoId: 'a' }))
     })
 })

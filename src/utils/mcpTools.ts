@@ -13,13 +13,14 @@ import { boardHasLiveTasks } from './todoScan'
 import { buildCardSearchText, buildSearchIndex, searchFromIndex } from './searchIndex'
 import type { SnapshotTodo } from './snapshot'
 import { isOverdue, isOpenDueToday } from './dueStatus'
+import { isPausedTodo } from './todoPause'
 import { findJournalCard } from './journalCards'
 import { plainTextToHtml } from './snapshotPatch'
 
 export const MCP_TOOL_NAMES = [
     'list_boards', 'read_board', 'search_cards', 'list_todos',
     'read_card',
-    'add_to_inbox', 'set_todo_checked', 'set_todo_due',
+    'add_to_inbox', 'set_todo_checked', 'set_todo_due', 'set_todo_paused',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
     'update_card', 'move_card', 'create_board', 'restore_card',
@@ -55,7 +56,8 @@ export const MCP_EDITABLE_CARD_TYPES = ['text', 'sticky', 'heading', 'todo'] as 
 export const MCP_CARD_TITLE_MAX = 200
 export const MCP_BOARD_NAME_MAX = 100
 
-export type TodoFilter = 'overdue' | 'today' | 'open' | 'all'
+/** open／overdue／today 不含暫緩項目；paused＝只列暫緩中的；all＝全部 */
+export type TodoFilter = 'overdue' | 'today' | 'open' | 'paused' | 'all'
 
 export type McpArgs =
     | { tool: 'list_boards' }
@@ -65,6 +67,7 @@ export type McpArgs =
     | { tool: 'add_to_inbox'; text: string }
     | { tool: 'set_todo_checked'; boardId: string; cardId: string; todoId: string; checked: boolean }
     | { tool: 'set_todo_due'; boardId: string; cardId: string; todoId: string; dueDate: string | null }
+    | { tool: 'set_todo_paused'; boardId: string; cardId: string; todoId: string; paused: boolean }
     | { tool: 'read_card'; boardId: string; cardId: string }
     | { tool: 'trash_card'; boardId: string; cardId: string }
     | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
@@ -99,18 +102,22 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
         }
         case 'list_todos': {
             const filter = a.filter ?? 'open'
-            return filter === 'overdue' || filter === 'today' || filter === 'open' || filter === 'all'
+            return filter === 'overdue' || filter === 'today' || filter === 'open' || filter === 'paused' || filter === 'all'
                 ? { tool, filter }
-                : 'filter 只能是 overdue／today／open／all'
+                : 'filter 只能是 overdue／today／open／paused／all'
         }
         case 'add_to_inbox': {
             const text = str(a.text, MCP_TEXT_MAX)
             return text ? { tool, text } : `text 要是 1–${MCP_TEXT_MAX} 字`
         }
         case 'set_todo_checked':
-        case 'set_todo_due': {
+        case 'set_todo_due':
+        case 'set_todo_paused': {
             const boardId = str(a.boardId), cardId = str(a.cardId), todoId = str(a.todoId)
             if (!boardId || !cardId || !todoId) return '缺少 boardId／cardId／todoId'
+            if (tool === 'set_todo_paused') {
+                return typeof a.paused === 'boolean' ? { tool, boardId, cardId, todoId, paused: a.paused } : 'paused 要是 true 或 false'
+            }
             if (tool === 'set_todo_checked') {
                 return typeof a.checked === 'boolean' ? { tool, boardId, cardId, todoId, checked: a.checked } : 'checked 要是 true 或 false'
             }
@@ -246,7 +253,7 @@ export function listBoards(boards: BoardRecord[]) {
 }
 
 function todosOf(todos: SnapshotTodo[] = []) {
-    return todos.map(t => ({ todoId: t.id, text: t.text, checked: !!t.checked, dueDate: t.dueDate || null }))
+    return todos.map(t => ({ todoId: t.id, text: t.text, checked: !!t.checked, dueDate: t.dueDate || null, ...(isPausedTodo(t) ? { paused: true } : {}) }))
 }
 
 export function readBoard(boards: BoardRecord[], boardId: string): McpResult {
@@ -285,13 +292,16 @@ export function listTodos(boards: BoardRecord[], filter: TodoFilter, today: stri
             for (const t of shape.props.todos ?? []) {
                 // 舊資料有存成 "" 的（技術債板 RC11 等），對外一律回 null；只改回傳值、不改資料
                 const due = t.dueDate || null
-                const overdue = isOverdue(t, today)
+                const paused = isPausedTodo(t)
+                // 暫緩中的不算逾期（任務中心也不列）
+                const overdue = !paused && isOverdue(t, today)
                 const keep = filter === 'all'
-                    || (filter === 'open' && !t.checked)
+                    || (filter === 'paused' && paused)
+                    || (filter === 'open' && !t.checked && !paused)
                     || (filter === 'overdue' && overdue)
-                    || (filter === 'today' && isOpenDueToday(t, today))
+                    || (filter === 'today' && !paused && isOpenDueToday(t, today))
                 if (!keep) continue
-                items.push({ boardId: board.id, boardName: board.name, cardId: shape.id, todoId: t.id, text: t.text, checked: !!t.checked, dueDate: due, isOverdue: overdue })
+                items.push({ boardId: board.id, boardName: board.name, cardId: shape.id, todoId: t.id, text: t.text, checked: !!t.checked, dueDate: due, isOverdue: overdue, paused })
             }
         }
     }

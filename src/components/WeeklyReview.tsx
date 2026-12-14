@@ -11,7 +11,7 @@ import type { BoardRecord } from '../db'
 import { getWeekRange, getISOWeekKey, recentWeekStarts, computeRangeStats, weeksOfMonth, extractNextWeekGoals, goalDueDate, nextWeekFriday } from '../utils/weeklyReviewUtils'
 import { countDueTodos } from '../hooks/useOverdueStats'
 import { getCardShapes } from '../utils/snapshot'
-import { scanBoards } from '../utils/todoScan'
+import { scanBoards, type TaskItem } from '../utils/todoScan'
 import { getTodayStr, toDateStr } from '../utils/date'
 import { loadFocusLog, sumFocus } from '../utils/focusLog'
 import { MonthDigest } from './review/MonthDigest'
@@ -64,11 +64,14 @@ interface WeeklyReviewContentProps {
     onCreateJournalBoard?: () => void
     /** 下週目標轉成待辦：在收件匣建一張單項待辦卡。沒給就不顯示轉換按鈕 */
     onAddTodoToInbox?: (text: string, title: string, dueDate: string | null) => string | null
+    /** 將來／也許：恢復暫緩的待辦、或勾掉（不做了）。沒給就不顯示那一區 */
+    onResumeTask?: (t: TaskItem) => void
+    onDropTask?: (t: TaskItem) => void
     /** 一開始看哪一週（RC17：從別處跳到某張週回顧卡）。沒給就是本週 */
     initialAnchor?: Date
 }
 
-export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, initialAnchor }: WeeklyReviewContentProps) {
+export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, onResumeTask, onDropTask, initialAnchor }: WeeklyReviewContentProps) {
     const isDark = useIsDark()
     // 看哪一段：預設本週，← → 翻到過去／未來
     const [anchor, setAnchor] = useState<Date>(() => initialAnchor ?? new Date())
@@ -173,6 +176,11 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
     /** 週回顧卡「下週目標」那一段的每一行；已經是某張待辦卡裡的項目就標成已轉 */
     const goals = useMemo(() => extractNextWeekGoals(weekCard?.text ?? ''), [weekCard?.text])
     const existingTodoTexts = useMemo(() => new Set(scanBoards(boards, { includeArchived: true }).map(t => t.todoText.trim())), [boards])
+    /** 將來／也許＝暫緩中的待辦（封存白板上的不算）。「留著」只是這次先不處理，從清單收起 */
+    const pausedTasks = useMemo(() => scanBoards(boards).filter(t => t.paused), [boards])
+    const [keptKeys, setKeptKeys] = useState<Set<string>>(() => new Set())
+    const pausedKey = (t: TaskItem) => `${t.boardId}|${t.shapeId}|${t.todoId}`
+    const pausedShown = pausedTasks.filter(t => !keptKeys.has(pausedKey(t)))
     const goalDue = goalDueDate(weekStart, new Date())
     const mdLabel = (ds: string) => `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}`
     const goalDueLabel = mdLabel(goalDue)
@@ -352,6 +360,32 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
                                             }}
                                         >轉成待辦</button>
                                     )}
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
+
+                {mode === 'week' && isCurrentWeek && onResumeTask && pausedTasks.length > 0 && (
+                    <div data-testid="someday-maybe" style={{ border: `1px solid ${T.borderLight}`, borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: textPrimary, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <Icon name="pause" />將來／也許（暫緩中 {pausedTasks.length} 項）
+                        </div>
+                        <div style={{ fontSize: 11, color: textSecondary, marginBottom: 8 }}>
+                            {pausedShown.length > 0 ? '每項選一個：恢復回任務中心、不做了（勾掉），或先留著' : '這次都先留著了'}
+                        </div>
+                        {pausedShown.map(t => {
+                            const btn = (color: string, bg: string, border: string): React.CSSProperties => ({
+                                flexShrink: 0, fontSize: 11, padding: '3px 8px', borderRadius: 6, cursor: 'pointer',
+                                color, background: bg, border: `1px solid ${border}`,
+                                display: 'inline-flex', alignItems: 'center', gap: 3,
+                            })
+                            return (
+                                <div key={pausedKey(t)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0' }}>
+                                    <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${t.todoText}（${t.boardName}）`}>{t.todoText}</span>
+                                    <button onClick={() => onResumeTask(t)} style={btn(T.accent, T.accentBg, T.accentBorder)}><Icon name="play" />恢復</button>
+                                    {onDropTask && <button onClick={() => onDropTask(t)} style={btn(T.textSecondary, 'transparent', T.borderLight)}><Icon name="check" />不做了</button>}
+                                    <button onClick={() => setKeptKeys(s => new Set(s).add(pausedKey(t)))} style={btn(T.textMuted, 'transparent', T.borderLight)}>留著</button>
                                 </div>
                             )
                         })}
