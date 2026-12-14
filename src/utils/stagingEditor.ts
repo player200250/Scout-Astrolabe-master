@@ -2,8 +2,8 @@
 //
 // 暫存區對 tldraw editor 的兩個動作（純資料的部分在 staging.ts）。
 // 拆出元件之外，才能拿真的 tldraw Editor 在 vitest 裡測「放上白板」與 Ctrl+Z。
-import type { Editor, TLShapeId } from 'tldraw'
-import { isStaged, UNSTAGE_META } from './staging'
+import type { Editor, JsonObject, TLShapeId } from 'tldraw'
+import { isStaged, stageMeta, UNSTAGE_META } from './staging'
 
 /**
  * 放上白板：staged 設成 false、擺到指定位置（左上角，頁面座標）、選取它。
@@ -20,6 +20,24 @@ export function placeStagedShape(editor: Editor, id: TLShapeId, topLeft: { x: nu
     // 收尾再標一次：不然接著刪別張卡再 Ctrl+Z，會連「放上白板」一起復原
     editor.markHistoryStoppingPoint('place-staged-card-done')
     return true
+}
+
+/**
+ * 收回暫存區（放上白板的反向）：畫布上的卡重新標成暫存、從畫布消失，排在暫存區最上面。
+ * 來源沿用原本的 stagedFrom（從收件匣送來的就還是寫收件匣）；本來就在這塊板上的寫 fallbackFrom。
+ * 前後各標一次停止點，Ctrl+Z 一步就整批回到畫布。回傳實際收回幾張。
+ */
+export function unstageToStaging(editor: Editor, ids: TLShapeId[], fallbackFrom: string, now: number): number {
+    const shapes = ids.map(id => editor.getShape(id)).filter(s => s && !isStaged(s)) as NonNullable<ReturnType<Editor['getShape']>>[]
+    if (!shapes.length) return 0
+    editor.markHistoryStoppingPoint('restage-cards')
+    editor.selectNone()
+    editor.updateShapes(shapes.map(s => ({
+        id: s.id, type: s.type,
+        meta: stageMeta(s.meta, String(s.meta?.stagedFrom || fallbackFrom), now) as JsonObject,
+    })))
+    editor.markHistoryStoppingPoint('restage-cards-done')
+    return shapes.length
 }
 
 /**

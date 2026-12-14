@@ -19,7 +19,7 @@ import {
     Sun, Moon, SunMoon, Ellipsis, Pin, PinOff, Folder, FolderPlus, FolderInput, Plus, LayoutGrid,
     Search, Pencil, Copy, Zap, Calendar, ChartNoAxesColumn, CircleCheck,
     FileText, SquareCheckBig, Link2, Heading, StickyNote, Table, Palette, Paperclip, Image, Frame,
-    PackageOpen, Tag, ZoomIn, Group, SquarePen, Star, FileInput, FilePlus, LayoutTemplate,
+    PackageOpen, ArrowLeftToLine, Tag, ZoomIn, Group, SquarePen, Star, FileInput, FilePlus, LayoutTemplate,
     AlignStartVertical, AlignCenterVertical, AlignEndVertical,
     AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
     AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter,
@@ -114,6 +114,8 @@ const REGISTRY = {
     edit: SquarePen,
     /** 卡片移到別塊白板（不是資料夾搬移，那個是 folderMove）。 */
     moveToBoard: FileInput,
+    /** 收回暫存區：往左（暫存區在畫布左側） */
+    restage: ArrowLeftToLine,
     blankCard: FilePlus,
 
     // 右鍵選單：對齊／分佈（多選時才出現）
