@@ -45,7 +45,8 @@ export function appendQuickCaptureCard(
     const pageId = ensurePageScaffold(store)
     const newIndex = lastShapeIndex(store) + 'V'
     // D6：收件匣用網格落點，避免快速捕捉卡一路往右排成超長橫列
-    const { x, y } = place === 'grid' ? nextGridSlot(store) : besideSlot(store)
+    const h = todo ? todoCardHeight(todoItemsOf('', todo).length) : 180
+    const { x, y } = place === 'grid' ? nextGridSlot(store, 240, h) : besideSlot(store)
 
     const shapeId = `shape:${idPrefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     store[shapeId] = {
@@ -56,7 +57,7 @@ export function appendQuickCaptureCard(
             ...cardKindProps(text, todo),
             image: null, url: '',
             linkEmbedUrl: null, journalDate: null,
-            state: 'idle', color: 'none', w: 240, h: todo ? todoCardHeight(todoItemsOf('', todo).length) : 180,
+            state: 'idle', color: 'none', w: 240, h,
             cardStatus: 'none', priority: 'none', tags: [],
         },
     }
