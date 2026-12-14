@@ -51,7 +51,7 @@ export default function App() {
     const {
         boards, activeBoardId, loading, navigationStack,
         sidebarCollapsed, jumpRef,
-        trashCount, refreshTrashCount,
+        trashCount,
         handleSaveBoard, handleNew, handleCreateBoardFromTemplate, handleSwitch, handleSwitchToChild,
         handleBack, handleRename,
         handleSoftDeleteBoardsWithInboxMove, handlePermanentDeleteBoard, handleRestoreBoard,
@@ -460,7 +460,7 @@ export default function App() {
                     onRestoreBoard={handleRestoreBoard}
                     onPermanentDeleteBoard={handlePermanentDeleteBoard}
                     onEmptyTrash={handleEmptyTrash}
-                    onCardRestored={() => { refreshTrashCount() }}
+                    onRestoreCard={handleRestoreTrashedCard}
                 />
             )}
             {panels.overdueBanner && (

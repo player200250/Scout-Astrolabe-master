@@ -5,6 +5,7 @@ import { emitAppEvent, onAppEvent } from '../utils/appEvents'
 import { purgeTrashedCards } from '../utils/trashUtils'
 import { releaseStoredFiles, storedNameOfTrashedCard } from '../utils/localCleanup'
 import { T } from '../theme/tokens'
+import { showToast } from '../utils/toast'
 import { FullscreenPanel } from './ui/FullscreenPanel'
 import { Icon } from './ui/icons'
 import { CARD_TYPE_ICON } from '../utils/cardMeta'
@@ -15,7 +16,8 @@ interface TrashPanelProps {
     onRestoreBoard: (id: string) => void
     onPermanentDeleteBoard: (id: string) => void
     onEmptyTrash: () => void | Promise<void>
-    onCardRestored: () => void
+    /** 把卡寫回原白板的存檔並刪垃圾桶記錄（useBoardManager.handleRestoreTrashedCard）；回錯誤訊息字串表示失敗 */
+    onRestoreCard: (shapeId: string, boardId: string) => Promise<unknown>
 }
 
 type Tab = 'cards' | 'boards'
@@ -37,7 +39,7 @@ export function TrashPanel({
     onRestoreBoard,
     onPermanentDeleteBoard,
     onEmptyTrash,
-    onCardRestored,
+    onRestoreCard,
 }: TrashPanelProps) {
     const [tab, setTab] = useState<Tab>('cards')
     const [deletedCards, setDeletedCards] = useState<DeletedCardRecord[]>([])
@@ -92,16 +94,17 @@ export function TrashPanel({
     }, [onClose])
 
     const handleRestoreCard = useCallback(async (record: DeletedCardRecord) => {
+        // 不能只發事件讓開著的 editor 建回去：原白板沒開時卡就只剩垃圾桶記錄、一刪就消失。
+        // 改走寫回存檔的那條路（同 MCP restore_card），開著的白板由它順便即時建出來。
         try {
-            await db.table('deletedCards').delete(record.id)
+            const result = await onRestoreCard(record.shapeId, record.boardId)
+            if (typeof result === 'string') { showToast(result, 'error'); return }
             setDeletedCards(prev => prev.filter(c => c.id !== record.id))
-            onCardRestored()
-            // Dispatch an event so the active editor can re-add the shape if on the same board
-            emitAppEvent('restore-deleted-card', record)
         } catch (err) {
             console.error('[Trash] 還原卡片失敗', err)
+            showToast('還原失敗，請重試。', 'error')
         }
-    }, [onCardRestored])
+    }, [onRestoreCard])
 
     const handlePermanentDeleteCard = useCallback(async (id: string) => {
         const record: DeletedCardRecord | undefined = await db.table('deletedCards').get(id)
