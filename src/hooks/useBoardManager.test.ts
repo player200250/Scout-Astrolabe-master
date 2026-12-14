@@ -489,7 +489,7 @@ describe('useBoardManager — 快照變更', () => {
         const target = result.current.boards.find(b => b.id === 't1')
         expect(storeOf(inbox)['shape:x']).toBeUndefined()
         expect(storeOf(target)['shape:x']).toBeDefined()
-        expect(cap.calls).toEqual([{ shapeId: 'shape:x', boardId: 'inbox' }])
+        expect(cap.calls).toEqual([{ shapeId: 'shape:x', boardId: 'inbox', clearHistory: true }])
 
         cap.off()
     })
@@ -529,7 +529,7 @@ describe('useBoardManager — 快照變更', () => {
         expect(storeOf(src)['shape:b']).toBeUndefined()
         expect(storeOf(target)['shape:a']).toBeDefined()
         expect(storeOf(target)['shape:b']).toBeDefined()
-        expect(cap.calls).toEqual([{ shapeId: 'shape:a', boardId: 'src' }, { shapeId: 'shape:b', boardId: 'src' }])
+        expect(cap.calls).toEqual([{ shapeId: 'shape:a', boardId: 'src', clearHistory: true }, { shapeId: 'shape:b', boardId: 'src', clearHistory: true }])
         // 目標板正開著的話，editor 靠這個事件即時把兩張放進暫存區
         expect(added.calls).toHaveLength(1)
         expect(added.calls[0].boardId).toBe('t1')

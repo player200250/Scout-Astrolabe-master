@@ -54,13 +54,10 @@ describe('handleMoveCardsToBoard', () => {
         expect(emit).not.toHaveBeenCalled()
     })
 
-    it('clearHistory 只在有要求時帶給兩塊板的 editor', () => {
-        const { move } = setup([board('a', ['shape:a', 'shape:b']), board('b', [])])
-        move(['shape:a'], 'b', 'a', { clearHistory: true })
+    it('手動與 MCP 搬卡一律清兩塊板的復原紀錄（不然來源板 Ctrl+Z 會變兩份）', () => {
+        const { move } = setup([board('a', ['shape:a']), board('b', [])])
+        move(['shape:a'], 'b', 'a')
         expect(emit).toHaveBeenCalledWith('delete-shape-from-editor', expect.objectContaining({ boardId: 'a', clearHistory: true }))
         expect(emit).toHaveBeenCalledWith('add-staged-shapes-to-editor', expect.objectContaining({ boardId: 'b', clearHistory: true }))
-        emit.mockClear()
-        move(['shape:b'], 'b', 'a')
-        expect(emit).toHaveBeenCalledWith('delete-shape-from-editor', expect.objectContaining({ clearHistory: undefined }))
     })
 })

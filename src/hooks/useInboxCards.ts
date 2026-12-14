@@ -30,10 +30,11 @@ export function useInboxCards(state: InboxCardsSharedState) {
     const { boards, setBoards } = state
 
     /**
-     * 回傳實際搬了幾張（0＝沒搬）。opts.clearHistory：搬完清掉兩塊板 editor 的復原紀錄（MCP 的 move_card 用）——
+     * 回傳實際搬了幾張（0＝沒搬）。搬完一律清掉兩塊板 editor 的復原紀錄——
      * 否則在來源板按 Ctrl+Z 會把卡叫回來、目標板暫存區還有一份，變成兩張；在目標板按則會把卡弄丟。
+     * （原本只有 MCP 的 move_card 清，手動「移到白板」沒清，就踩到上面那種兩份。）
      */
-    const handleMoveCardsToBoard = useCallback((shapeIds: string[], targetBoardId: string, sourceBoardId?: string, opts?: { clearHistory?: boolean }): number => {
+    const handleMoveCardsToBoard = useCallback((shapeIds: string[], targetBoardId: string, sourceBoardId?: string): number => {
         // 來源板：指定則用指定的，否則預設收件匣（單卡委派與舊行為）
         const sourceBoard = sourceBoardId
             ? boards.find(b => b.id === sourceBoardId)
@@ -93,7 +94,7 @@ export function useInboxCards(state: InboxCardsSharedState) {
 
         // 來源板若正開著，逐張通知 editor 即時移除；目標板若正開著，讓它的暫存區即時出現這幾張。
         // 兩個事件都帶 boardId，只有對應那塊板的 editor 會動手。
-        const clearHistory = opts?.clearHistory ? true : undefined
+        const clearHistory = true
         for (const { id } of moving) emitAppEvent('delete-shape-from-editor', { shapeId: id, boardId: sourceBoard.id, clearHistory })
         emitAppEvent('add-staged-shapes-to-editor', { boardId: targetBoardId, shapes: stagedShapes, clearHistory })
         return moving.length

@@ -168,7 +168,7 @@ export default function App() {
         onUpdateCardText: handleUpdateCardText,
         onRestoreCard: handleRestoreTrashedCard,
         onCreateBoard: (name, folderId) => handleCreateBoard(name, folderId ?? undefined),
-        onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId, { clearHistory: true }) === 1,
+        onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId) === 1,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。
