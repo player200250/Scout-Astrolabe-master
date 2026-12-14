@@ -7,7 +7,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { TLEditorSnapshot } from 'tldraw'
-import { useBoardAutosave, AUTOSAVE_DEBOUNCE_MS, type AutosaveStore } from './useBoardAutosave'
+import { useBoardAutosave, AUTOSAVE_DEBOUNCE_MS, THUMBNAIL_TIMEOUT_MS, type AutosaveStore } from './useBoardAutosave'
 import { emitAppEvent } from '../utils/appEvents'
 import { db, type BoardRecord } from '../db'
 import { saveBoard } from '../utils/boardDb'
@@ -145,6 +145,38 @@ describe('useBoardAutosave — 縮圖與競態', () => {
         act(() => { f.change('v1') })
         await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS) })
         expect(onSave).toHaveBeenCalledWith(expect.anything(), 'thumb', 'A')
+    })
+})
+
+describe('useBoardAutosave — 縮圖不擋存檔', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+    it('縮圖一直不回來（視窗被藏起來時 PNG 匯出停住）⇒ 逾時後照樣存、保留舊縮圖；後續存檔也不會卡', async () => {
+        const getThumbnail = vi.fn(() => new Promise<string>(() => {}))   // 永遠不 resolve
+        const f = fakeStore()
+        const { onSave } = mount('A', f, { getThumbnail })
+
+        act(() => { f.change('v1') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + THUMBNAIL_TIMEOUT_MS) })
+        expect(onSave).toHaveBeenLastCalledWith(expect.anything(), undefined, 'A')
+        expect(contentOf(onSave.mock.lastCall![0])).toBe('v1')
+
+        act(() => { f.change('v2') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + THUMBNAIL_TIMEOUT_MS) })
+        expect(contentOf(onSave.mock.lastCall![0])).toBe('v2')
+    })
+
+    it('視窗看不見 ⇒ 不產縮圖，debounce 一到就存', async () => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        const getThumbnail = vi.fn(async () => 'thumb')
+        const f = fakeStore()
+        const { onSave } = mount('A', f, { getThumbnail })
+
+        act(() => { f.change('v1') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS) })
+        expect(getThumbnail).not.toHaveBeenCalled()
+        expect(onSave).toHaveBeenCalledWith(expect.anything(), undefined, 'A')
     })
 })
 
