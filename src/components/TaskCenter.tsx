@@ -1,7 +1,7 @@
 // src/components/TaskCenter.tsx — 任務中心（全螢幕五欄看板）
 //
 // 原本是右側 360px 抽屜＋分頁；改成全螢幕後五個時間分組直接攤成五欄，分頁就不需要了。
-// 「無截止日」原本要點開才看得到（驗收時 71 項很難找），現在是第五欄，已完成預設藏起來。
+// 「無截止日」是第五欄，預設收成窄條（項目多又不急），點開才展開、會記住；已完成預設藏起來。
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react'
 import type { BoardRecord } from '../db'
 import { getTodayStr, getWeekLaterStr, formatDueDate } from '../utils/date'
@@ -15,6 +15,14 @@ import type { IconName } from './ui/icons'
 
 /** 欄寬下限：240 × 5 = 1200。視窗再窄就整排橫向捲動，不把欄擠扁。 */
 const COLUMN_MIN_WIDTH = 240
+/** 「無截止日」收起時的窄條寬度 */
+const COLLAPSED_WIDTH = 44
+const NODUE_COLLAPSED_KEY = 'taskcenter-nodue-collapsed'
+
+/** 「無截止日」預設收起（項目多、又不急）；記住上次的開合。 */
+function readNoDueCollapsed(): boolean {
+    try { return localStorage.getItem(NODUE_COLLAPSED_KEY) !== 'false' } catch { return true }
+}
 
 // 五個分組是同一條時間軸上的刻度，圖示走同一族（Alarm→Calendar*→Inbox）。
 const GROUP_CONFIG: Record<GroupKey, { icon: IconName; label: string; color: string; bg: string }> = {
@@ -244,6 +252,11 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
     const [dragging, setDragging] = useState<TaskItem | null>(null)
     const [overKey, setOverKey] = useState<GroupKey | null>(null)
     const [pausedOpen, setPausedOpen] = useState(false)
+    const [noDueCollapsed, setNoDueCollapsedState] = useState(readNoDueCollapsed)
+    const setNoDueCollapsed = (v: boolean) => {
+        setNoDueCollapsedState(v)
+        try { localStorage.setItem(NODUE_COLLAPSED_KEY, String(v)) } catch { /* empty */ }
+    }
 
     const todayStr = getTodayStr()
     const weekStr = getWeekLaterStr()
@@ -322,8 +335,10 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                     const canDrop = !!dragging && target !== undefined
                         && getGroupKey(dragging.dueDate || undefined, todayStr, weekStr) !== key
                     const isOver = canDrop && overKey === key
+                    // 收起只是藏起來：數字照算、拖卡到窄條上一樣能清掉到期日
+                    const collapsed = key === 'noduedate' && noDueCollapsed
                     return (
-                        <section key={key}
+                        <section key={key} data-testid={`column-${key}`}
                             onDragOver={canDrop ? e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overKey !== key) setOverKey(key) } : undefined}
                             onDragLeave={canDrop ? e => {
                                 // 移進子元素也會觸發 dragleave，只有真的離開這欄才取消
@@ -339,12 +354,29 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                             outline: canDrop ? `2px ${isOver ? 'solid' : 'dashed'} ${config.color}` : 'none',
                             outlineOffset: -1,
                             background: isOver ? config.bg : T.bgSidebar,
-                            flex: `1 0 ${COLUMN_MIN_WIDTH}px`, minWidth: COLUMN_MIN_WIDTH,
+                            ...(collapsed
+                                ? { flex: `0 0 ${COLLAPSED_WIDTH}px`, width: COLLAPSED_WIDTH }
+                                : { flex: `1 0 ${COLUMN_MIN_WIDTH}px`, minWidth: COLUMN_MIN_WIDTH }),
                             display: 'flex', flexDirection: 'column', minHeight: 0,
                             borderRadius: 10,
                             border: `1px solid ${T.borderLight}`,
                             borderTop: `3px solid ${config.color}`,
                         }}>
+                            {collapsed ? (
+                                <button
+                                    onClick={() => setNoDueCollapsed(false)}
+                                    title={`展開「${config.label}」（${items.length} 項）`}
+                                    style={{
+                                        flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8,
+                                        padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
+                                        color: config.color, fontSize: 13, fontWeight: 600,
+                                    }}
+                                >
+                                    <Icon name={config.icon} />
+                                    <span style={{ writingMode: 'vertical-rl', letterSpacing: 2 }}>{config.label}</span>
+                                    <span style={{ fontSize: 11, fontWeight: 400, color: T.textMuted }}>{items.length}</span>
+                                </button>
+                            ) : (<>
                             <header style={{
                                 padding: '10px 12px 8px', flexShrink: 0,
                                 display: 'flex', alignItems: 'center', gap: 6,
@@ -352,6 +384,17 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                             }}>
                                 <Icon name={config.icon} />{config.label}
                                 <span style={{ fontSize: 11, fontWeight: 400, color: T.textMuted }}>{items.length}</span>
+                                {key === 'noduedate' && (
+                                    <button
+                                        onClick={() => setNoDueCollapsed(true)}
+                                        title="收起"
+                                        style={{
+                                            marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2,
+                                            background: 'none', border: 'none', cursor: 'pointer',
+                                            color: T.textMuted, fontSize: 12, fontWeight: 400, padding: 2,
+                                        }}
+                                    >收起<Icon name="chevronRight" /></button>
+                                )}
                             </header>
                             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                                 {items.length === 0 ? (
@@ -369,6 +412,7 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                                     />
                                 ))}
                             </div>
+                            </>)}
                         </section>
                     )
                 })}

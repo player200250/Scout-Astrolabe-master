@@ -6,7 +6,7 @@ import { TaskCard, TaskCenter } from './TaskCenter'
 import type { BoardRecord } from '../db'
 import type { TaskItem } from '../utils/todoScan'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear() })
 
 const item = (todoText: string): TaskItem => ({
     boardId: 'b1', boardName: '板', shapeId: 'shape:c1', cardTitle: '卡', todoId: 't1',
@@ -66,6 +66,7 @@ describe('TaskCenter 暫緩', () => {
 
     it('分組不列暫緩；底部「暫緩中 1 項」點開才看得到，可恢復；一般項目有「暫緩」鈕', () => {
         const onResume = vi.fn(), onPause = vi.fn()
+        localStorage.setItem('taskcenter-nodue-collapsed', 'false')  // 一般項目沒截止日：先把那欄展開
         render(<TaskCenter boards={boards} onJump={vi.fn()} onClose={vi.fn()} onPause={onPause} onResume={onResume} />)
         expect(screen.queryByText('⏸ 暫緩項目')).toBeNull()
         expect(screen.getAllByTestId('task-text').map(e => e.textContent)).toEqual(['一般項目'])
@@ -75,5 +76,50 @@ describe('TaskCenter 暫緩', () => {
         expect(onResume).toHaveBeenCalledWith(expect.objectContaining({ todoId: 'p' }))
         fireEvent.click(screen.getByText('暫緩'))
         expect(onPause).toHaveBeenCalledWith(expect.objectContaining({ todoId: 'a' }))
+    })
+})
+
+describe('TaskCenter 無截止日欄收起', () => {
+    const boards = [{
+        id: 'b', name: '板', thumbnail: null, updatedAt: 0,
+        snapshot: {
+            document: {
+                store: {
+                    'shape:c': {
+                        typeName: 'shape', id: 'shape:c', type: 'card', x: 0, y: 0, parentId: 'page:page',
+                        props: { type: 'todo', text: '卡', todos: [
+                            { id: 'a', text: '沒日期一', checked: false },
+                            { id: 'b', text: '沒日期二', checked: false },
+                            { id: 'c', text: '有日期', checked: false, dueDate: '2099-01-01' },
+                        ] },
+                    },
+                },
+                schema: { schemaVersion: 2, sequences: {} },
+            },
+            session: {},
+        },
+    }] as unknown as BoardRecord[]
+    const texts = () => screen.queryAllByTestId('task-text').map(e => e.textContent)
+
+    it('預設收成窄條：看不到項目，但顯示數量，總數照算', () => {
+        render(<TaskCenter boards={boards} onJump={vi.fn()} onClose={vi.fn()} />)
+        expect(texts()).toEqual(['有日期'])
+        const col = screen.getByTestId('column-noduedate')
+        expect(col.textContent).toContain('無截止日')
+        expect(col.textContent).toContain('2')
+        expect(screen.getByText(/待辦 3/)).toBeTruthy()
+    })
+
+    it('點窄條展開、點「收起」收回，並記住上次狀態', () => {
+        render(<TaskCenter boards={boards} onJump={vi.fn()} onClose={vi.fn()} />)
+        fireEvent.click(screen.getByTitle(/展開「無截止日」/))
+        expect(texts()).toEqual(['有日期', '沒日期一', '沒日期二'])
+        expect(localStorage.getItem('taskcenter-nodue-collapsed')).toBe('false')
+        cleanup()
+        render(<TaskCenter boards={boards} onJump={vi.fn()} onClose={vi.fn()} />)
+        expect(texts()).toHaveLength(3)
+        fireEvent.click(screen.getByTitle('收起'))
+        expect(texts()).toEqual(['有日期'])
+        expect(localStorage.getItem('taskcenter-nodue-collapsed')).toBe('true')
     })
 })
