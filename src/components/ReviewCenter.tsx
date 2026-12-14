@@ -24,6 +24,7 @@ interface ReviewCenterProps {
     /** 週回顧「將來／也許」：恢復暫緩的待辦／勾掉 */
     onResumeTask?: (t: TaskItem) => void
     onDropTask?: (t: TaskItem) => void
+    onScheduleTask?: (t: TaskItem, dueDate: string) => void
     /** 月曆日／週檢視拖曳排時段（null＝取消） */
     onScheduleTodo?: (ref: { boardId: string; shapeId: string; todoId: string }, slot: { start: string; end: string } | null) => void
     /**
@@ -46,7 +47,7 @@ const TABS: { key: ReviewTab; label: string; icon: IconName }[] = [
     { key: 'weekly',   label: '週回顧',   icon: 'stats' },
 ]
 
-export function ReviewCenter({ boards, onClose, onJumpToBoard, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, onResumeTask, onDropTask, onScheduleTodo, initialTab = 'calendar', initialDate }: ReviewCenterProps) {
+export function ReviewCenter({ boards, onClose, onJumpToBoard, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, onResumeTask, onDropTask, onScheduleTask, onScheduleTodo, initialTab = 'calendar', initialDate }: ReviewCenterProps) {
     const [tab, setTab] = useState<ReviewTab>(initialTab)
     const [journalDate, setJournalDate] = useState<Date>(() => initialDate ?? new Date())
 
@@ -125,6 +126,7 @@ export function ReviewCenter({ boards, onClose, onJumpToBoard, onSaveJournal, on
                         onAddTodoToInbox={onAddTodoToInbox}
                         onResumeTask={onResumeTask}
                         onDropTask={onDropTask}
+                        onScheduleTask={onScheduleTask}
                         initialAnchor={initialDate}
                     />
                 )}

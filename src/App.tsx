@@ -378,6 +378,7 @@ export default function App() {
                     onAddTodoToInbox={handleAddTodoToInbox}
                     onResumeTask={resumeTask}
                     onDropTask={dropTask}
+                    onScheduleTask={moveTask}
                     onScheduleTodo={(r, slot) => { handleEditTodo(r.boardId, r.shapeId, r.todoId, { schedule: slot }) }}
                 />
             )}

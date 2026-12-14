@@ -12,6 +12,7 @@ import { getWeekRange, getISOWeekKey, recentWeekStarts, computeRangeStats, weeks
 import { countDueTodos } from '../hooks/useOverdueStats'
 import { getCardShapes } from '../utils/snapshot'
 import { scanBoards, type TaskItem } from '../utils/todoScan'
+import { pickNoDueTasks, readScheduledCount, writeScheduledCount, NODUE_WEEKLY_GOAL } from '../utils/noDuePlanning'
 import { getTodayStr, toDateStr } from '../utils/date'
 import { loadFocusLog, sumFocus } from '../utils/focusLog'
 import { MonthDigest } from './review/MonthDigest'
@@ -67,11 +68,13 @@ interface WeeklyReviewContentProps {
     /** 將來／也許：恢復暫緩的待辦、或勾掉（不做了）。沒給就不顯示那一區 */
     onResumeTask?: (t: TaskItem) => void
     onDropTask?: (t: TaskItem) => void
+    /** 排無截止日：幫沒日期的待辦訂一天。沒給就不顯示那一區 */
+    onScheduleTask?: (t: TaskItem, dueDate: string) => void
     /** 一開始看哪一週（RC17：從別處跳到某張週回顧卡）。沒給就是本週 */
     initialAnchor?: Date
 }
 
-export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, onResumeTask, onDropTask, initialAnchor }: WeeklyReviewContentProps) {
+export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoard, onAddTodoToInbox, onResumeTask, onDropTask, onScheduleTask, initialAnchor }: WeeklyReviewContentProps) {
     const isDark = useIsDark()
     // 看哪一段：預設本週，← → 翻到過去／未來
     const [anchor, setAnchor] = useState<Date>(() => initialAnchor ?? new Date())
@@ -181,6 +184,21 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
     const [keptKeys, setKeptKeys] = useState<Set<string>>(() => new Set())
     const pausedKey = (t: TaskItem) => `${t.boardId}|${t.shapeId}|${t.todoId}`
     const pausedShown = pausedTasks.filter(t => !keptKeys.has(pausedKey(t)))
+    /** 排無截止日：放最久的排前面；每週建議挑 NODUE_WEEKLY_GOAL 項，排滿就收起 */
+    const noDueTasks = useMemo(() => pickNoDueTasks(boards), [boards])
+    const [scheduledCount, setScheduledCount] = useState(() => readScheduledCount(getISOWeekKey(new Date())))
+    const [noDueOpen, setNoDueOpen] = useState(false)
+    const [noDueShowAll, setNoDueShowAll] = useState(false)
+    const [datePickKey, setDatePickKey] = useState<string | null>(null)
+    const noDueDone = scheduledCount >= NODUE_WEEKLY_GOAL
+    const scheduleNoDue = (t: TaskItem, date: string) => {
+        if (!onScheduleTask || !date) return
+        onScheduleTask(t, date)
+        const n = scheduledCount + 1
+        setScheduledCount(n)
+        writeScheduledCount(getISOWeekKey(new Date()), n)
+        setDatePickKey(null)
+    }
     const goalDue = goalDueDate(weekStart, new Date())
     const mdLabel = (ds: string) => `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}`
     const goalDueLabel = mdLabel(goalDue)
@@ -389,6 +407,57 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
                                 </div>
                             )
                         })}
+                    </div>
+                )}
+
+                {mode === 'week' && isCurrentWeek && onScheduleTask && noDueTasks.length > 0 && (
+                    <div data-testid="schedule-nodue" style={{ border: `1px solid ${T.borderLight}`, borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: textPrimary, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <Icon name="dueNone" />排無截止日（共 {noDueTasks.length} 項）
+                            {noDueDone && (
+                                <button onClick={() => setNoDueOpen(v => !v)} style={{ marginLeft: 'auto', fontSize: 11, color: T.textMuted, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                                    {noDueOpen ? '收起' : '再看看'}
+                                </button>
+                            )}
+                        </div>
+                        <div style={{ fontSize: 11, color: noDueDone ? T.accent : textSecondary, marginBottom: noDueDone && !noDueOpen ? 0 : 8 }}>
+                            {noDueDone
+                                ? `本週已排 ${scheduledCount} 項 ✓`
+                                : `每週挑 ${NODUE_WEEKLY_GOAL} 項訂日期，放最久的在前面（本週已排 ${scheduledCount} 項）`}
+                        </div>
+                        {(!noDueDone || noDueOpen) && (<>
+                            {(noDueShowAll ? noDueTasks : noDueTasks.slice(0, 5)).map(t => {
+                                const k = pausedKey(t)
+                                return (
+                                    <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0' }}>
+                                        <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${t.todoText}（${t.boardName}）`}>{t.todoText}</span>
+                                        <span style={{ flexShrink: 0, maxWidth: 110, fontSize: 11, color: T.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.boardName}</span>
+                                        {datePickKey === k ? (
+                                            <input
+                                                type="date" autoFocus min={getTodayStr()} aria-label="選日期"
+                                                onChange={e => scheduleNoDue(t, e.target.value)}
+                                                onBlur={() => setDatePickKey(null)}
+                                                style={{ flexShrink: 0, fontSize: 11, padding: '2px 4px', borderRadius: 6, border: `1px solid ${T.accentBorder}` }}
+                                            />
+                                        ) : (
+                                            <button
+                                                onClick={() => setDatePickKey(k)}
+                                                style={{
+                                                    flexShrink: 0, fontSize: 11, padding: '3px 8px', borderRadius: 6, cursor: 'pointer',
+                                                    color: T.accent, background: T.accentBg, border: `1px solid ${T.accentBorder}`,
+                                                    display: 'inline-flex', alignItems: 'center', gap: 3,
+                                                }}
+                                            ><Icon name="calendar" />排日期</button>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                            {noDueTasks.length > 5 && (
+                                <button onClick={() => setNoDueShowAll(v => !v)} style={{ fontSize: 11, color: T.textMuted, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0' }}>
+                                    {noDueShowAll ? '只看前 5 項' : `顯示全部 ${noDueTasks.length} 項`}
+                                </button>
+                            )}
+                        </>)}
                     </div>
                 )}
 
