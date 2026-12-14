@@ -1,6 +1,7 @@
 // src/utils/todoPause.test.ts — 待辦暫緩（⏸）：規則本身，以及各處都不列暫緩項目
 import { describe, it, expect } from 'vitest'
 import type { BoardRecord } from '../db'
+import type { TLEditorSnapshot } from 'tldraw'
 import type { TodoItem } from '../components/card-shape/type/CardShape'
 import { isPausedTodo, pauseTodoItem, resumeTodoItem, clearPauseOnCheck, setPausedInTodos } from './todoPause'
 import { setTodoPaused, toggleTodo } from './snapshotPatch'
@@ -69,15 +70,17 @@ function snap(todos: TodoItem[]) {
             schema: { schemaVersion: 2, sequences: {} },
         },
         session: {},
-    } as unknown as BoardRecord['snapshot']
+    } as unknown as TLEditorSnapshot
 }
+
+const firstTodo = (s: TLEditorSnapshot) => ((getSnapshotStore(s)['shape:c']?.props?.todos ?? []) as TodoItem[])[0]!
 
 describe('snapshotPatch', () => {
     it('setTodoPaused 暫緩／恢復，恢復時過期截止日清掉', () => {
         const s1 = setTodoPaused(snap([todo({ dueDate: '2026-12-01' })]), 'shape:c', 'a', true, TODAY, NOW)
-        expect((getSnapshotStore(s1)['shape:c'].props.todos as TodoItem[])[0].paused).toBe(true)
+        expect(firstTodo(s1).paused).toBe(true)
         const s2 = setTodoPaused(s1, 'shape:c', 'a', false, TODAY)
-        const t = (getSnapshotStore(s2)['shape:c'].props.todos as TodoItem[])[0]
+        const t = firstTodo(s2)
         expect(t.paused).toBeUndefined()
         expect(t.dueDate).toBeNull()
     })
@@ -89,7 +92,7 @@ describe('snapshotPatch', () => {
 
     it('toggleTodo 勾掉時清掉暫緩（週回顧「不做了」）', () => {
         const s = toggleTodo(snap([todo({ paused: true, pausedAt: 'x' })]), 'shape:c', 'a', true)
-        const t = (getSnapshotStore(s)['shape:c'].props.todos as TodoItem[])[0]
+        const t = firstTodo(s)
         expect(t.checked).toBe(true)
         expect(t.paused).toBeUndefined()
     })
