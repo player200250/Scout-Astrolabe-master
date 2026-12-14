@@ -28,14 +28,17 @@ const trashed = (id: string, storedName: string): DeletedCardRecord => ({
     shapeData: imageCard(`shape:${id}`, storedName),
 })
 
-function renderPanel(onEmptyTrash = vi.fn(async () => { await db.table('deletedCards').clear() })) {
+function renderPanel(
+    onEmptyTrash = vi.fn(async () => { await db.table('deletedCards').clear() }),
+    onRestoreCard: (shapeId: string, boardId: string) => Promise<unknown> = async () => ({}),
+) {
     render(
         <TrashPanel
             onClose={() => {}}
             onRestoreBoard={() => {}}
             onPermanentDeleteBoard={() => {}}
             onEmptyTrash={onEmptyTrash}
-            onCardRestored={() => {}}
+            onRestoreCard={onRestoreCard}
         />,
     )
     return { onEmptyTrash }
@@ -83,5 +86,30 @@ describe('TrashPanel — 共用圖片檔不被連帶刪除', () => {
         fireEvent.click(await screen.findByText('確認清空'))
 
         await waitFor(() => expect(deleteStoredFile).toHaveBeenCalledWith('alone.png'))
+    })
+})
+
+describe('TrashPanel — 還原卡片', () => {
+    it('交給 onRestoreCard（寫回存檔的那條路），成功就從清單拿掉', async () => {
+        await db.table('deletedCards').put(trashed('c1', 'a.png'))
+        const onRestoreCard = vi.fn(async () => ({ boardId: 'b1', boardName: '白板' }))
+        renderPanel(undefined, onRestoreCard)
+
+        fireEvent.click(await screen.findByText('↩ 還原'))
+
+        await waitFor(() => expect(onRestoreCard).toHaveBeenCalledWith('shape:c1', 'b1'))
+        await waitFor(() => expect(screen.queryByText('↩ 還原')).toBeNull())
+    })
+
+    it('回錯誤訊息 ⇒ 卡留在清單上，不會兩邊都沒有', async () => {
+        await db.table('deletedCards').put(trashed('c1', 'a.png'))
+        const onRestoreCard = vi.fn(async () => '那塊白板也在垃圾桶')
+        renderPanel(undefined, onRestoreCard)
+
+        fireEvent.click(await screen.findByText('↩ 還原'))
+
+        await waitFor(() => expect(onRestoreCard).toHaveBeenCalled())
+        expect(screen.getByText('↩ 還原')).toBeTruthy()
+        expect(await db.table('deletedCards').count()).toBe(1)
     })
 })

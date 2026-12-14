@@ -21,6 +21,7 @@ export const MCP_TOOL_NAMES = [
     'add_to_inbox', 'set_todo_checked', 'set_todo_due',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
+    'update_card', 'move_card', 'create_board', 'restore_card',
 ] as const
 export type McpToolName = typeof MCP_TOOL_NAMES[number]
 
@@ -47,6 +48,11 @@ export const MCP_TODO_TEXT_MAX = 500
 export const MCP_TODO_TITLE_MAX = 200
 
 export type JournalWriteMode = 'replace' | 'append'
+/** update_card 能改的卡片型別：本來就是「一段文字」的卡 */
+export const MCP_EDITABLE_CARD_TYPES = ['text', 'sticky', 'heading', 'todo'] as const
+/** 標題卡與待辦卡的標題是單行輸入框 */
+export const MCP_CARD_TITLE_MAX = 200
+export const MCP_BOARD_NAME_MAX = 100
 
 export type TodoFilter = 'overdue' | 'today' | 'open' | 'all'
 
@@ -63,6 +69,10 @@ export type McpArgs =
     | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
     | { tool: 'add_todo_card'; boardId: string | null; title: string; items: { text: string; dueDate: string | null }[] }
     | { tool: 'add_todo_item'; boardId: string; cardId: string; text: string; dueDate: string | null }
+    | { tool: 'update_card'; boardId: string; cardId: string; text: string; mode: JournalWriteMode }
+    | { tool: 'move_card'; cardId: string; fromBoardId: string; toBoardId: string }
+    | { tool: 'create_board'; name: string; folder: string | null }
+    | { tool: 'restore_card'; cardId: string; boardId: string | null }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -154,6 +164,41 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
             const dueDate = parseDue(a.dueDate)
             if (dueDate === undefined) return 'dueDate 要是 YYYY-MM-DD 或 null'
             return { tool, boardId, cardId, text, dueDate }
+        }
+        case 'update_card': {
+            const boardId = str(a.boardId), cardId = str(a.cardId)
+            if (!boardId || !cardId) return '缺少 boardId／cardId'
+            // 不 trim 內文，避免把使用者刻意留的換行吃掉；只擋全空白
+            if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > MCP_TEXT_MAX) return `text 要是 1–${MCP_TEXT_MAX} 字`
+            const mode = a.mode ?? 'replace'
+            if (mode !== 'replace' && mode !== 'append') return 'mode 只能是 replace 或 append'
+            return { tool, boardId, cardId, text: a.text.replace(/\r\n?/g, '\n'), mode }
+        }
+        case 'move_card': {
+            const cardId = str(a.cardId), fromBoardId = str(a.fromBoardId), toBoardId = str(a.toBoardId)
+            if (!cardId || !fromBoardId || !toBoardId) return '缺少 cardId／fromBoardId／toBoardId'
+            if (fromBoardId === toBoardId) return 'fromBoardId 和 toBoardId 是同一塊白板'
+            return { tool, cardId, fromBoardId, toBoardId }
+        }
+        case 'create_board': {
+            const name = str(a.name, MCP_BOARD_NAME_MAX)
+            if (!name) return `name 要是 1–${MCP_BOARD_NAME_MAX} 字`
+            let folder: string | null = null
+            if (a.folder !== undefined && a.folder !== null) {
+                folder = str(a.folder)
+                if (!folder) return 'folder 要是資料夾名稱或 id（不給＝不放資料夾）'
+            }
+            return { tool, name, folder }
+        }
+        case 'restore_card': {
+            const cardId = str(a.cardId)
+            if (!cardId) return '缺少 cardId'
+            let boardId: string | null = null
+            if (a.boardId !== undefined && a.boardId !== null) {
+                boardId = str(a.boardId)
+                if (!boardId) return 'boardId 要是白板 id（選填）'
+            }
+            return { tool, cardId, boardId }
         }
         default:
             return `沒有這個工具：${tool}`
@@ -355,4 +400,101 @@ export function checkTodoTarget(boards: BoardRecord[], boardId: string | null, c
         if (shape.props.type !== 'todo') return { ok: false, error: `卡片 ${cardId} 不是待辦卡（是 ${shape.props.type ?? 'text'}）` }
     }
     return { ok: true, board }
+}
+
+export type CardUpdatePlan =
+    | { ok: true; boardId: string; shapeId: string; type: string; text: string }
+    | { ok: false; error: string }
+
+/**
+ * update_card 要把 props.text 換成什麼。只收文字卡、便利貼、標題卡、待辦卡（＝改卡片標題，不動項目）。
+ * - 文字卡的 props.text 是 HTML：純文字轉成段落（原有的粗體、清單等格式會變成一般段落，工具說明有寫）
+ * - 其他三種存純文字；標題卡與待辦標題是單行，換行收成空白、限 200 字
+ * - 日記卡擋掉，請走 write_journal（它有「那天已經有日記」的保護）
+ * 回傳的 text 就是要原樣存進 props.text 的值。
+ */
+export function planCardUpdate(boards: BoardRecord[], boardId: string, cardId: string, text: string, mode: JournalWriteMode): CardUpdatePlan {
+    const board = live(boards).find(b => b.id === boardId)
+    if (!board) return { ok: false, error: `找不到白板 ${boardId}（可能在垃圾桶）` }
+    const shape = getCardShapes(board.snapshot).find(s => s.id === cardId)
+    if (!shape) return { ok: false, error: `白板「${board.name}」上沒有卡片 ${cardId}` }
+    const type = String(shape.props.type ?? 'text')
+    if (type === 'journal') return { ok: false, error: '這是日記卡，請用 write_journal 改' }
+    if (!(MCP_EDITABLE_CARD_TYPES as readonly string[]).includes(type)) {
+        return { ok: false, error: `update_card 只能改文字卡、便利貼、標題卡、待辦卡的標題；這張是 ${type}` }
+    }
+    const old = String(shape.props.text ?? '')
+    if (type === 'text') {
+        const html = plainTextToHtml(text)
+        return { ok: true, boardId, shapeId: cardId, type, text: mode === 'append' ? old + html : html }
+    }
+    if (type === 'sticky') {
+        return { ok: true, boardId, shapeId: cardId, type, text: mode === 'append' && old ? `${old}\n${text}` : text }
+    }
+    // 標題卡、待辦卡標題：單行
+    const line = text.replace(/\s*\n\s*/g, ' ').trim()
+    const next = mode === 'append' && old ? `${old} ${line}` : line
+    if (next.length > MCP_CARD_TITLE_MAX) return { ok: false, error: `${type === 'todo' ? '待辦卡標題' : '標題卡'}最多 ${MCP_CARD_TITLE_MAX} 字（改完會是 ${next.length} 字）` }
+    return { ok: true, boardId, shapeId: cardId, type, text: next }
+}
+
+/**
+ * move_card 前的檢查。目標的限制大致同「移到白板」對話框（MoveCardModal）：不收主頁、封存的板；
+ * 另外擋資料夾、日誌板、垃圾桶裡的板。日記卡不搬（日誌靠它在日誌板上找當天的日記）。
+ * 搬過去的卡會進目標板的暫存區（同手動「移到白板」）。收件匣例外可當目標（搬錯了要能搬回去）：
+ * 收件匣沒有暫存區，卡直接放上畫布。
+ */
+export function checkMoveTarget(boards: BoardRecord[], cardId: string, fromBoardId: string, toBoardId: string): string | null {
+    const all = live(boards)
+    const from = all.find(b => b.id === fromBoardId)
+    if (!from) return `找不到來源白板 ${fromBoardId}（可能在垃圾桶）`
+    const shape = getCardShapes(from.snapshot).find(s => s.id === cardId)
+    if (!shape) return `白板「${from.name}」上沒有卡片 ${cardId}`
+    if (shape.props.type === 'journal') return '日記卡不能搬（它要留在日誌白板上）'
+    const to = boards.find(b => b.id === toBoardId)
+    if (!to) return `找不到目標白板 ${toBoardId}`
+    if (to.deletedAt) return `目標白板「${to.name}」在垃圾桶`
+    if (to.isFolder) return `「${to.name}」是資料夾，不是白板`
+    if (to.isHome) return '不能搬進主頁'
+    if (to.isJournal) return '不能搬進日誌白板'
+    if (to.status === 'archived') return `目標白板「${to.name}」已封存`
+    return null
+}
+
+/**
+ * create_board 的資料夾：先比 id、再比名稱（只看資料夾，白板同名不算——「專案文件」就同時是白板和資料夾）。
+ * 找不到不自動建資料夾（打錯字就多一個資料夾），回錯誤並列出現有資料夾。null＝不放資料夾。
+ */
+export function resolveFolder(boards: BoardRecord[], folder: string | null): { ok: true; folderId: string | null; folderName: string | null } | { ok: false; error: string } {
+    if (folder === null) return { ok: true, folderId: null, folderName: null }
+    const folders = live(boards).filter(b => b.isFolder)
+    const byId = folders.find(f => f.id === folder)
+    if (byId) return { ok: true, folderId: byId.id, folderName: byId.name }
+    const byName = folders.filter(f => f.name === folder)
+    if (byName.length === 1) return { ok: true, folderId: byName[0].id, folderName: byName[0].name }
+    if (byName.length > 1) return { ok: false, error: `有 ${byName.length} 個資料夾都叫「${folder}」，請改給 id：${byName.map(f => f.id).join('、')}` }
+    return { ok: false, error: `找不到資料夾「${folder}」（不會自動建立）。現有資料夾：${folders.map(f => f.name).join('、') || '（沒有）'}` }
+}
+
+/** 垃圾桶裡一張卡的記錄（DeletedCardRecord 中 restore_card 用得到的欄位） */
+export interface TrashedCardInfo { id: string; shapeId: string; boardId: string; boardName: string; deletedAt: number }
+
+export type RestorePlan = { ok: true; recordId: string; boardId: string; boardName: string } | { ok: false; error: string }
+
+/**
+ * restore_card 要還原哪一筆、還原到哪。卡片只回原本那塊白板（同垃圾桶面板）。
+ * 同一張卡被丟過不只一次時取最新那筆；給了 boardId 就只看那塊板丟出來的。
+ * 原白板在垃圾桶或已不存在 → 拒絕（請使用者先從垃圾桶還原白板）；卡已經在板上（例如被 Ctrl+Z 叫回來）→ 拒絕。
+ */
+export function planRestore(boards: BoardRecord[], trashed: TrashedCardInfo[], cardId: string, boardId: string | null): RestorePlan {
+    const hits = trashed
+        .filter(r => r.shapeId === cardId && (boardId === null || r.boardId === boardId))
+        .sort((a, b) => b.deletedAt - a.deletedAt)
+    const rec = hits[0]
+    if (!rec) return { ok: false, error: `垃圾桶裡沒有卡片 ${cardId}${boardId ? `（從白板 ${boardId} 丟的）` : ''}；可能已還原、已過期或被永久刪除` }
+    const board = boards.find(b => b.id === rec.boardId)
+    if (!board) return { ok: false, error: `這張卡原本在「${rec.boardName}」，那塊白板已經不存在，無法還原` }
+    if (board.deletedAt) return { ok: false, error: `這張卡原本在「${board.name}」，那塊白板也在垃圾桶；請使用者先從垃圾桶還原白板` }
+    if (getCardShapes(board.snapshot).some(s => s.id === cardId)) return { ok: false, error: `卡片 ${cardId} 已經在白板「${board.name}」上了` }
+    return { ok: true, recordId: rec.id, boardId: board.id, boardName: board.name }
 }

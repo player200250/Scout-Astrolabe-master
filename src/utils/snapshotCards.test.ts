@@ -1,6 +1,6 @@
 // src/utils/snapshotCards.test.ts
 import { describe, it, expect } from 'vitest'
-import { ensurePageScaffold, nextAppendX, lastShapeIndex, gridLayout, nextGridSlot } from './snapshotCards'
+import { ensurePageScaffold, nextAppendX, lastShapeIndex, gridLayout, nextGridSlot, insertRestoredShape } from './snapshotCards'
 import type { TLSnapshotStore } from './snapshot'
 
 const shape = (id: string, x: number, w: number, index?: string): TLSnapshotStore[string] => ({
@@ -121,31 +121,69 @@ describe('gridLayout', () => {
 })
 
 describe('nextGridSlot', () => {
-    const shapeAt = (id: string): TLSnapshotStore[string] => ({ typeName: 'shape', id, type: 'card' })
+    const card = (id: string, x: number, y: number, extra: Partial<TLSnapshotStore[string]> = {}): TLSnapshotStore[string] =>
+        ({ typeName: 'shape', id, type: 'card', x, y, parentId: 'page:page', props: { w: 240, h: 180 }, ...extra })
+    const slot = (i: number) => ({ x: 100 + (i % 5) * 280, y: 100 + Math.floor(i / 5) * 220 })
 
     it('空 store → 第一格 (100,100)', () => {
-        expect(nextGridSlot({})).toEqual({ x: 100, y: 100 })
+        expect(nextGridSlot({})).toEqual(slot(0))
     })
 
-    it('依現有 shape 數量落於 5 欄網格的下一格', () => {
+    it('照網格排滿的 5 張 → 第 6 張換到下一列第一欄', () => {
         const store: TLSnapshotStore = {}
-        for (let i = 0; i < 5; i++) store[`s${i}`] = shapeAt(`s${i}`)
-        // 已有 5 張 → 第 6 張換到下一列第一欄
-        expect(nextGridSlot(store)).toEqual({ x: 100, y: 100 + 220 })
+        for (let i = 0; i < 5; i++) store[`s${i}`] = card(`s${i}`, slot(i).x, slot(i).y)
+        expect(nextGridSlot(store)).toEqual(slot(5))
     })
 
-    it('同一列內往右遞增（cellW=280）', () => {
-        const store: TLSnapshotStore = { a: shapeAt('a'), b: shapeAt('b') }
-        expect(nextGridSlot(store)).toEqual({ x: 100 + 2 * 280, y: 100 })
+    it('中間的卡被移走留下空格 ⇒ 補那個空格，不疊到後面的卡（原本的 bug）', () => {
+        // 原本 2 張 → 算成第 3 格，但第 3 格上正有一張卡
+        const store: TLSnapshotStore = { a: card('a', slot(0).x, slot(0).y), c: card('c', slot(2).x, slot(2).y) }
+        expect(nextGridSlot(store)).toEqual(slot(1))
     })
 
-    it('忽略非 shape 記錄計數', () => {
+    it('被手動拖到第一格附近、部分重疊也算佔用', () => {
+        const store: TLSnapshotStore = { a: card('a', 150, 150) }
+        expect(nextGridSlot(store)).toEqual(slot(2))   // 第 1、2 格都被 a 壓到
+    })
+
+    it('大張卡（例如 600 寬）佔掉好幾格', () => {
+        const store: TLSnapshotStore = { a: card('a', 100, 100, { props: { w: 600, h: 180 } }) }
+        expect(nextGridSlot(store)).toEqual(slot(3))
+    })
+
+    it('不看非 shape、框架裡的子 shape、暫存區的卡', () => {
         const store: TLSnapshotStore = {
             'page:page': { typeName: 'page', id: 'page:page' },
-            'document:document': { typeName: 'document', id: 'document:document' },
-            a: shapeAt('a'),
+            child: card('child', 100, 100, { parentId: 'shape:frame' }),
+            staged: card('staged', 100, 100, { meta: { staged: true } }),
         }
-        // 只 1 張 shape → 下一格為第 2 欄
-        expect(nextGridSlot(store)).toEqual({ x: 100 + 280, y: 100 })
+        expect(nextGridSlot(store)).toEqual(slot(0))
+    })
+
+    it('格子全滿 ⇒ 放到所有內容下方', () => {
+        const store: TLSnapshotStore = { big: card('big', 0, 0, { props: { w: 5000, h: 5000 } }) }
+        expect(nextGridSlot(store, 240, 180, 5, 280, 220, 100, 100, 10)).toEqual({ x: 100, y: 5040 })
+    })
+})
+
+describe('insertRestoredShape', () => {
+    const shape = { typeName: 'shape', id: 'shape:r', type: 'card', x: 1, y: 2, parentId: 'page:page', props: { type: 'text' }, meta: {} }
+
+    it('放回 shape；原父層在就沿用', () => {
+        const snap = insertRestoredShape(null, shape)!
+        const st = (snap as unknown as { document: { store: Record<string, { parentId?: string }> } }).document.store
+        expect(st['shape:r']).toMatchObject({ id: 'shape:r', x: 1, parentId: 'page:page' })
+        expect(st['page:page']).toBeTruthy()
+    })
+
+    it('原父層（框架）不在了改掛頁面', () => {
+        const snap = insertRestoredShape(null, { ...shape, parentId: 'shape:frame-gone' })!
+        const st = (snap as unknown as { document: { store: Record<string, { parentId?: string }> } }).document.store
+        expect(st['shape:r'].parentId).toBe('page:page')
+    })
+
+    it('資料格式不對回 null', () => {
+        expect(insertRestoredShape(null, null)).toBeNull()
+        expect(insertRestoredShape(null, { id: 'x', typeName: 'page' })).toBeNull()
     })
 })

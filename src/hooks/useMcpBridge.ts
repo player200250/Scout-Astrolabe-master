@@ -9,7 +9,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget } from '../utils/mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder } from '../utils/mcpTools'
 import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { findJournalCard } from '../utils/journalCards'
 import { emitAppEvent } from '../utils/appEvents'
@@ -26,6 +26,10 @@ export interface McpBridgeHandlers {
     onAddTodoCard: (boardId: string, title: string, items: TodoItemInput[]) =>
         { boardId: string; cardId: string; todos: { todoId: string; text: string; dueDate: string | null }[] } | null
     onAddTodoItem: (boardId: string, shapeId: string, text: string, dueDate: string | null) => string | null
+    onUpdateCardText: (boardId: string, shapeId: string, text: string) => boolean
+    onMoveCard: (shapeId: string, fromBoardId: string, toBoardId: string) => boolean
+    onCreateBoard: (name: string, folderId: string | null) => BoardRecord
+    onRestoreCard: (shapeId: string, boardId: string | null) => Promise<{ boardId: string; boardName: string } | string>
 }
 
 /** 寫完等 boards 換新最多等多久；逾時照樣往下（寧可慢，不要卡死整條佇列） */
@@ -115,6 +119,46 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     if (!todoId) { settleRef.current = null; return { ok: false, error: '追加失敗（卡片可能剛被刪掉）' } }
                     await settled
                     return { ok: true, data: { todoId } }
+                }
+                case 'update_card': {
+                    const plan = planCardUpdate(boards, args.boardId, args.cardId, args.text, args.mode)
+                    if (!plan.ok) return plan
+                    const settled = waitForBoards()
+                    if (!h.onUpdateCardText(plan.boardId, plan.shapeId, plan.text)) {
+                        settleRef.current = null
+                        return { ok: false, error: '修改失敗（卡片可能剛被刪掉）' }
+                    }
+                    await settled
+                    return { ok: true, data: { updated: true, type: plan.type, mode: args.mode } }
+                }
+                case 'move_card': {
+                    const problem = checkMoveTarget(boards, args.cardId, args.fromBoardId, args.toBoardId)
+                    if (problem) return { ok: false, error: problem }
+                    const settled = waitForBoards()
+                    if (!h.onMoveCard(args.cardId, args.fromBoardId, args.toBoardId)) {
+                        settleRef.current = null
+                        return { ok: false, error: '搬移失敗（卡片或白板可能剛被刪掉）' }
+                    }
+                    await settled
+                    const to = boardsRef.current.find(b => b.id === args.toBoardId)
+                    const note = to?.isInbox ? '卡片 id 不變；已放回收件匣畫布' : '卡片 id 不變；已放進目標白板的暫存區，使用者打開那塊板從左側暫存區拖上畫布'
+                    return { ok: true, data: { moved: true, toBoardName: to?.name ?? null, note } }
+                }
+                case 'create_board': {
+                    const folder = resolveFolder(boards, args.folder)
+                    if (!folder.ok) return folder
+                    const settled = waitForBoards()
+                    const created = h.onCreateBoard(args.name, folder.folderId)
+                    await settled
+                    // 同名會自動加編號（同手動新增），要告訴 Claude 實際的名字
+                    return { ok: true, data: { boardId: created.id, name: created.name, renamed: created.name !== args.name, folder: folder.folderName } }
+                }
+                case 'restore_card': {
+                    const settled = waitForBoards()
+                    const restored = await h.onRestoreCard(args.cardId, args.boardId)
+                    if (typeof restored === 'string') { settleRef.current = null; return { ok: false, error: restored } }
+                    await settled
+                    return { ok: true, data: { restored: true, boardId: restored.boardId, boardName: restored.boardName } }
                 }
                 case 'set_todo_checked':
                 case 'set_todo_due': {

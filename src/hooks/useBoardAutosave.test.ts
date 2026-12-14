@@ -7,7 +7,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { TLEditorSnapshot } from 'tldraw'
-import { useBoardAutosave, AUTOSAVE_DEBOUNCE_MS, type AutosaveStore } from './useBoardAutosave'
+import { useBoardAutosave, AUTOSAVE_DEBOUNCE_MS, THUMBNAIL_TIMEOUT_MS, type AutosaveStore } from './useBoardAutosave'
 import { emitAppEvent } from '../utils/appEvents'
 import { db, type BoardRecord } from '../db'
 import { saveBoard } from '../utils/boardDb'
@@ -145,6 +145,78 @@ describe('useBoardAutosave — 縮圖與競態', () => {
         act(() => { f.change('v1') })
         await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS) })
         expect(onSave).toHaveBeenCalledWith(expect.anything(), 'thumb', 'A')
+    })
+})
+
+describe('useBoardAutosave — 縮圖不擋存檔', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+    it('縮圖一直不回來（視窗被藏起來時 PNG 匯出停住）⇒ 逾時後照樣存、保留舊縮圖；後續存檔也不會卡', async () => {
+        const getThumbnail = vi.fn(() => new Promise<string>(() => {}))   // 永遠不 resolve
+        const f = fakeStore()
+        const { onSave } = mount('A', f, { getThumbnail })
+
+        act(() => { f.change('v1') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + THUMBNAIL_TIMEOUT_MS) })
+        expect(onSave).toHaveBeenLastCalledWith(expect.anything(), undefined, 'A')
+        expect(contentOf(onSave.mock.lastCall![0])).toBe('v1')
+
+        act(() => { f.change('v2') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + THUMBNAIL_TIMEOUT_MS) })
+        expect(contentOf(onSave.mock.lastCall![0])).toBe('v2')
+    })
+
+    it('視窗看不見 ⇒ 不產縮圖，debounce 一到就存', async () => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        const getThumbnail = vi.fn(async () => 'thumb')
+        const f = fakeStore()
+        const { onSave } = mount('A', f, { getThumbnail })
+
+        act(() => { f.change('v1') })
+        await act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS) })
+        expect(getThumbnail).not.toHaveBeenCalled()
+        expect(onSave).toHaveBeenCalledWith(expect.anything(), undefined, 'A')
+    })
+})
+
+describe('useBoardAutosave — 視窗看不見時', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+    const hide = () => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+    it('藏著時沒收到變更通知（tldraw 的 rAF 不跑）也照樣補存：卸載＝切板', () => {
+        const f = fakeStore()
+        const { onSave, unmount } = mount('A', f)
+        hide()
+        f.state.content = 'changed-in-background'   // 改了內容，但 listener 沒被叫到
+        unmount()
+        expect(onSave).toHaveBeenCalledTimes(1)
+        expect(contentOf(onSave.mock.calls[0][0])).toBe('changed-in-background')
+    })
+
+    it('藏著時 pagehide（從托盤結束）也補存', () => {
+        const f = fakeStore()
+        const { onSave } = mount('A', f)
+        hide()
+        window.dispatchEvent(new Event('pagehide'))
+        expect(onSave).toHaveBeenCalledTimes(1)
+    })
+
+    it('改完 0.5 秒內視窗就藏起來 ⇒ 立刻寫掉，不等 debounce', () => {
+        const f = fakeStore()
+        const { onSave } = mount('A', f)
+        act(() => { f.change('v1') })
+        hide()
+        document.dispatchEvent(new Event('visibilitychange'))
+        expect(onSave).toHaveBeenCalledTimes(1)
+        expect(contentOf(onSave.mock.calls[0][0])).toBe('v1')
+    })
+
+    it('看得見、沒變更 ⇒ 卸載不寫（原行為不變）', () => {
+        const { onSave, unmount } = mount('A')
+        unmount()
+        expect(onSave).not.toHaveBeenCalled()
     })
 })
 

@@ -1,4 +1,6 @@
+import type { TLEditorSnapshot } from 'tldraw'
 import type { TLSnapshotStore } from './snapshot'
+import { toMutableSnapshot, toTLEditorSnapshot } from './snapshot'
 
 /**
  * tldraw snapshot store 的卡片附加樣板。
@@ -71,20 +73,56 @@ export function gridLayout(cards: CardDims[], startX: number, startY: number, ga
 }
 
 /**
- * 收件匣單張快速捕捉卡的下一個網格槽位：以現有 shape 數量決定落點，固定 cols 欄、
- * 錨點 (startX, startY)、格距 cellW×cellH。取代原本「一路往右 append」導致的超長橫列（D6，快速捕捉）。
+ * 收件匣單張快速捕捉卡的下一個網格槽位：固定 cols 欄、錨點 (startX, startY)、格距 cellW×cellH，
+ * 由左到右、由上到下找**第一個不和任何現有 shape 重疊**的格子（D6，快速捕捉）。
+ *
+ * 原本用「shape 數量」直接算第幾格：卡被拖走、刪掉或手動排過之後，算出來的格子常常正好壓在
+ * 別張卡上（桌面版驗收 v1.11.0 時回報）。現在照實際位置判斷。
+ * - 只看頁面上的 shape（框架裡的子 shape 座標是相對框架，框架本身已涵蓋）；暫存區的卡（meta.staged）看不見，不算。
+ * - newW／newH＝新卡尺寸（待辦卡比較矮）；前 maxSlots 格都滿了就放到所有內容的最下方。
  */
 export function nextGridSlot(
     store: TLSnapshotStore,
+    newW = DEFAULT_CARD_W,
+    newH = DEFAULT_CARD_H,
     cols = 5,
     cellW = DEFAULT_CARD_W + GRID_GAP,
     cellH = DEFAULT_CARD_H + GRID_GAP,
     startX = 100,
     startY = 100,
+    maxSlots = 500,
 ): GridPos {
-    const count = Object.values(store).filter(r => r.typeName === 'shape').length
-    return {
-        x: startX + (count % cols) * cellW,
-        y: startY + Math.floor(count / cols) * cellH,
+    const rects = Object.values(store)
+        .filter(r => r.typeName === 'shape'
+            && (typeof r.parentId !== 'string' || r.parentId.startsWith('page:'))
+            && r.meta?.staged !== true)
+        .map(r => ({
+            x: r.x ?? 0, y: r.y ?? 0,
+            w: typeof r.props?.w === 'number' ? r.props.w : DEFAULT_CARD_W,
+            h: typeof r.props?.h === 'number' ? r.props.h : DEFAULT_CARD_H,
+        }))
+    const overlaps = (x: number, y: number) =>
+        rects.some(r => x < r.x + r.w && x + newW > r.x && y < r.y + r.h && y + newH > r.y)
+    for (let i = 0; i < maxSlots; i++) {
+        const x = startX + (i % cols) * cellW
+        const y = startY + Math.floor(i / cols) * cellH
+        if (!overlaps(x, y)) return { x, y }
     }
+    const bottom = Math.max(...rects.map(r => r.y + r.h))
+    return { x: startX, y: bottom + GRID_GAP }
+}
+
+/**
+ * 把垃圾桶裡存的整筆 shape 放回 snapshot（MCP 的 restore_card）。回新 snapshot，不改傳入的。
+ * 原本的父層（頁面、框架）已經不在的話改掛到頁面上，免得 tldraw 載入時因找不到父層而丟掉它。
+ */
+export function insertRestoredShape(snapshot: TLEditorSnapshot | null, shapeData: unknown): TLEditorSnapshot | null {
+    const shape = shapeData as { id?: unknown; typeName?: unknown; parentId?: unknown } | null
+    if (!shape || typeof shape.id !== 'string' || shape.typeName !== 'shape') return null
+    const snap = toMutableSnapshot(snapshot)
+    const st = snap.document.store
+    const pageId = ensurePageScaffold(st)
+    const parentId = typeof shape.parentId === 'string' && st[shape.parentId] ? shape.parentId : pageId
+    st[shape.id] = { ...structuredClone(shape), parentId } as TLSnapshotStore[string]
+    return toTLEditorSnapshot(snap)
 }

@@ -1,6 +1,7 @@
 // src/utils/snapshot.test.ts
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
+import { createTLSchema, defaultShapeSchemas, defaultBindingSchemas } from 'tldraw'
 import {
     sanitizeCardProps, resetEphemeralCardProps, getSnapshotStore, withUpdatedStore, toMutableSnapshot,
     getCardShapes, sanitizePageRecords, sanitizeDocumentRecord, sanitizeSnapshot,
@@ -258,5 +259,47 @@ describe('sanitizeSnapshot', () => {
         const s = snap({ 'shape:c': { typeName: 'shape', type: 'card', id: 'shape:c', props: { type: 'text' } } })
         const card = getSnapshotStore(sanitizeSnapshot(s))['shape:c']
         expect(card.props).toEqual({ type: 'text' }) // 沒被塞 frame/arrow 預設
+    })
+})
+
+describe('toMutableSnapshot — 蓋上目前 schema 版本表', () => {
+    // 跟白板 editor 同一套 schema，模擬「開板時 tldraw 跑 migration」
+    const editorSchema = createTLSchema({ shapes: { ...defaultShapeSchemas, card: {} }, bindings: defaultBindingSchemas })
+    const withStagedCard = (snap: ReturnType<typeof toMutableSnapshot>) => {
+        snap.document.store['page:page'] = { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} }
+        snap.document.store['shape:c1'] = {
+            typeName: 'shape', id: 'shape:c1', type: 'card', parentId: 'page:page', index: 'a1',
+            x: 0, y: 0, rotation: 0, isLocked: false, opacity: 1,
+            props: { type: 'text', text: 'x', w: 240, h: 120 }, meta: { staged: true, createdAt: 123 },
+        }
+        return snap
+    }
+    const migratedMeta = (snap: ReturnType<typeof toMutableSnapshot>) => {
+        const r = editorSchema.migrateStoreSnapshot(snap.document as never)
+        if (r.type !== 'success') throw new Error('migration failed')
+        return (r.value as Record<string, { meta?: unknown }>)['shape:c1'].meta
+    }
+
+    it('從 null 建的板開板後 meta（暫存標記、createdAt）還在', () => {
+        expect(migratedMeta(withStagedCard(toMutableSnapshot(null)))).toEqual({ staged: true, createdAt: 123 })
+    })
+
+    it('既有板版本表是空的（舊版建的）⇒ 補上，meta 不被重設', () => {
+        const old = { document: { store: {}, schema: { schemaVersion: 2, sequences: {} } }, session: {} }
+        const snap = toMutableSnapshot(old as unknown as TLEditorSnapshot)
+        expect(Object.keys(snap.document.schema.sequences).length).toBeGreaterThan(0)
+        expect(migratedMeta(withStagedCard(snap))).toEqual({ staged: true, createdAt: 123 })
+    })
+
+    it('對照：版本表空著的話 tldraw 會把 meta 清成 {}（這就是原本的 bug）', () => {
+        const snap = withStagedCard(toMutableSnapshot(null))
+        snap.document.schema = { schemaVersion: 2, sequences: {} }
+        expect(migratedMeta(snap)).toEqual({})
+    })
+
+    it('已有版本表的板不動', () => {
+        const schema = { schemaVersion: 2, sequences: { 'com.tldraw.shape': 4 } }
+        const snap = toMutableSnapshot({ document: { store: {}, schema }, session: {} } as unknown as TLEditorSnapshot)
+        expect(snap.document.schema).toEqual(schema)
     })
 })

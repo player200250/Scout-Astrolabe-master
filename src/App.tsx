@@ -51,7 +51,7 @@ export default function App() {
     const {
         boards, activeBoardId, loading, navigationStack,
         sidebarCollapsed, jumpRef,
-        trashCount, refreshTrashCount,
+        trashCount,
         handleSaveBoard, handleNew, handleCreateBoardFromTemplate, handleSwitch, handleSwitchToChild,
         handleBack, handleRename,
         handleSoftDeleteBoardsWithInboxMove, handlePermanentDeleteBoard, handleRestoreBoard,
@@ -63,7 +63,7 @@ export default function App() {
         handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
-        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem,
+        handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText, handleRestoreTrashedCard,
         migrateAllNow,
     } = useBoardManager()
 
@@ -165,6 +165,10 @@ export default function App() {
         onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
+        onUpdateCardText: handleUpdateCardText,
+        onRestoreCard: handleRestoreTrashedCard,
+        onCreateBoard: (name, folderId) => handleCreateBoard(name, folderId ?? undefined),
+        onMoveCard: (shapeId, fromBoardId, toBoardId) => handleMoveCardsToBoard([shapeId], toBoardId, fromBoardId) === 1,
     })
 
     // Command Palette（N1）命令清單：把散落各處的入口統一為可搜尋動作。
@@ -456,7 +460,7 @@ export default function App() {
                     onRestoreBoard={handleRestoreBoard}
                     onPermanentDeleteBoard={handlePermanentDeleteBoard}
                     onEmptyTrash={handleEmptyTrash}
-                    onCardRestored={() => { refreshTrashCount() }}
+                    onRestoreCard={handleRestoreTrashedCard}
                 />
             )}
             {panels.overdueBanner && (

@@ -20,7 +20,7 @@ const COLUMN_MIN_WIDTH = 240
 const GROUP_CONFIG: Record<GroupKey, { icon: IconName; label: string; color: string; bg: string }> = {
     overdue:   { icon: 'dueOverdue', label: '已逾期',   color: '#ff4d4f', bg: '#fff5f5' },
     today:     { icon: 'dueToday',   label: '今天',     color: '#e67e00', bg: '#fff7f0' },
-    week:      { icon: 'dueWeek',    label: '本週',     color: '#3b82f6', bg: '#eff6ff' },
+    week:      { icon: 'dueWeek',    label: '7 天內',   color: '#3b82f6', bg: '#eff6ff' },
     later:     { icon: 'dueLater',   label: '之後',     color: '#888',    bg: '#f5f5f5' },
     noduedate: { icon: 'dueNone',    label: '無截止日', color: '#aaa',    bg: '#fafafa' },
 }
