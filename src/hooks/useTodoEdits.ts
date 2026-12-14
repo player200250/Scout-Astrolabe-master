@@ -3,7 +3,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { BoardRecord } from '../db'
 import { saveBoard } from '../utils/boardDb'
 import { getSnapshotStore } from '../utils/snapshot'
-import { toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule, appendTodoItem } from '../utils/snapshotPatch'
+import { toggleTodo, setTodoDue, addTodoFocus, setTodoSchedule, appendTodoItem, setTodoPaused } from '../utils/snapshotPatch'
+import { getTodayStr } from '../utils/date'
 import { appendQuickCaptureCard } from '../utils/quickCaptureCard'
 import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { emitAppEvent } from '../utils/appEvents'
@@ -23,6 +24,8 @@ export type TodoChange =
     | { schedule: { start: string; end: string } | null }
     /** 改到期日＋時段一次寫（任務中心拖曳）；分兩次呼叫的話第二次會用舊 boards 蓋掉第一次 */
     | { reschedule: { dueDate: string | null; schedule: { start: string; end: string } | null } }
+    /** 暫緩／恢復（恢復時截止日已過會清成 null，見 todoPause.ts） */
+    | { paused: boolean }
 
 /**
  * 在編輯器外改任一白板上的一個待辦項目（Claude Code 的 MCP 工具、番茄鐘綁任務共用，見 ADR 0010）。
@@ -37,7 +40,9 @@ export function useTodoEdits(state: TodoEditsSharedState) {
     const handleEditTodo = useCallback((boardId: string, shapeId: string, todoId: string, change: TodoChange): boolean => {
         const board = boards.find(b => b.id === boardId && !b.deletedAt)
         if (!board?.snapshot) return false
-        const snapshot = 'checked' in change
+        const snapshot = 'paused' in change
+            ? setTodoPaused(board.snapshot, shapeId, todoId, change.paused, getTodayStr())
+            : 'checked' in change
             ? toggleTodo(board.snapshot, shapeId, todoId, change.checked)
             : 'addFocus' in change
                 ? addTodoFocus(board.snapshot, shapeId, todoId)

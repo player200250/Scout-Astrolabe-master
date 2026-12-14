@@ -161,8 +161,11 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                     return { ok: true, data: { restored: true, boardId: restored.boardId, boardName: restored.boardName } }
                 }
                 case 'set_todo_checked':
-                case 'set_todo_due': {
-                    const change: TodoChange = args.tool === 'set_todo_checked' ? { checked: args.checked } : { dueDate: args.dueDate }
+                case 'set_todo_due':
+                case 'set_todo_paused': {
+                    const change: TodoChange = args.tool === 'set_todo_checked' ? { checked: args.checked }
+                        : args.tool === 'set_todo_paused' ? { paused: args.paused }
+                        : { dueDate: args.dueDate }
                     const settled = waitForBoards()
                     if (!h.onEditTodo(args.boardId, args.cardId, args.todoId, change)) {
                         settleRef.current = null

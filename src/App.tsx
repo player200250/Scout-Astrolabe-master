@@ -5,6 +5,7 @@ import { useTheme } from './hooks/useTheme'
 import { useOverdueStats } from './hooks/useOverdueStats'
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys'
 import { usePomodoro } from './hooks/usePomodoro'
+import { useTaskPause } from './hooks/useTaskPause'
 import { useTaskMove } from './hooks/useTaskMove'
 import { PomodoroPanel } from './components/PomodoroPanel'
 import { navNote } from './utils/pomodoro'
@@ -76,6 +77,7 @@ export default function App() {
         onFocusComplete: t => handleEditTodo(t.boardId, t.shapeId, t.todoId, { addFocus: true }),
     })
     const moveTask = useTaskMove(handleEditTodo)
+    const { pauseTask, resumeTask, dropTask } = useTaskPause(handleEditTodo)
     const [movingCardShapeIds, setMovingCardShapeIds] = useState<string[] | null>(null)
     // 陣列而非單一 id：批次刪除（多選、清理重複）要一次確認全部。
     // 舊版是 string | null，呼叫端跑 forEach 只會留下最後一個 → 其餘靜默不刪。
@@ -309,6 +311,8 @@ export default function App() {
                     onJump={(boardId, shapeId, x, y) => { closePanel('taskCenter'); jumpToCard(boardId, shapeId, x, y) }}
                     onClose={() => closePanel('taskCenter')}
                     onMove={moveTask}
+                    onPause={pauseTask}
+                    onResume={resumeTask}
                     onFocus={t => {
                         pomodoro.onFocusTask({ boardId: t.boardId, shapeId: t.shapeId, todoId: t.todoId, text: t.todoText })
                         // 任務中心是全螢幕、層級比番茄鐘抽屜高：不先關掉，番茄鐘會被蓋住看不到。
@@ -372,6 +376,8 @@ export default function App() {
                     onSaveJournal={handleSaveJournal}
                     onCreateJournalBoard={() => { handleCreateJournalBoard() }}
                     onAddTodoToInbox={handleAddTodoToInbox}
+                    onResumeTask={resumeTask}
+                    onDropTask={dropTask}
                     onScheduleTodo={(r, slot) => { handleEditTodo(r.boardId, r.shapeId, r.todoId, { schedule: slot }) }}
                 />
             )}

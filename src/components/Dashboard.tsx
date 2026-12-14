@@ -11,6 +11,7 @@ import { Icon } from './ui/icons'
 import { TYPE_COLOR, CARD_TYPE_ICON } from '../utils/cardMeta'
 import type { CardType } from './card-shape/type/CardShape'
 import { isOverdue, isOpenDueToday } from '../utils/dueStatus'
+import { isPausedTodo } from '../utils/todoPause'
 
 interface DashboardProps {
     boards: BoardRecord[]
@@ -76,6 +77,7 @@ export function Dashboard({
             for (const shape of getCardShapes(board.snapshot)) {
                 if (shape.props.type !== 'todo') continue
                 for (const t of shape.props.todos ?? []) {
+                    if (isPausedTodo(t)) continue
                     if (isOverdue(t, todayStr)) overdueCount++
                     else if (isOpenDueToday(t, todayStr)) todayCount++
                     else if (t.checked && t.dueDate && t.dueDate >= weekStart && t.dueDate <= weekEnd) weekDoneCount++
@@ -104,6 +106,7 @@ export function Dashboard({
             for (const shape of getCardShapes(board.snapshot)) {
                 if (shape.props.type !== 'todo') continue
                 for (const t of shape.props.todos ?? []) {
+                    if (isPausedTodo(t)) continue
                     const overdue = isOverdue(t, todayStr)
                     if (overdue || isOpenDueToday(t, todayStr)) {
                         items.push({ boardId: board.id, boardName: board.name, shapeId: shape.id, text: t.text, isOverdue: overdue })

@@ -13,6 +13,7 @@ import { getCardShapes } from '../utils/snapshot'
 import { boardHasLiveTasks } from '../utils/todoScan'
 import { getTodayStr } from '../utils/date'
 import { isOverdue, isOpenDueToday } from '../utils/dueStatus'
+import { isPausedTodo } from '../utils/todoPause'
 
 export interface OverdueStats {
     /** 到期日早於今天、尚未完成 */
@@ -29,6 +30,7 @@ export function countDueTodos(boards: BoardRecord[], todayStr: string): OverdueS
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {
+                if (isPausedTodo(t)) continue
                 if (isOverdue(t, todayStr)) overdueCount++
                 else if (isOpenDueToday(t, todayStr)) todayCount++
             }

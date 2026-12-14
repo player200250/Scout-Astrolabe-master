@@ -41,6 +41,7 @@ claude ──stdio──▶ scripts/scout-mcp.js ──HTTP 127.0.0.1──▶ m
 | `add_to_inbox` | 寫 | 在收件匣新增一張文字卡 |
 | `set_todo_checked` | 寫 | 勾／取消勾一項待辦 |
 | `set_todo_due` | 寫 | 改一項待辦的到期日 |
+| `set_todo_paused` | 寫 | 暫緩／恢復一項待辦（2026-12 新增；`list_todos` 加 `paused` filter，open 不含暫緩） |
 | `read_card` | 讀 | （v2）單張卡全文，保留換行、不截斷 |
 | `write_journal` | 寫 | （v2）寫某天的日記；那天已有日記必須指定 `replace`／`append`，否則拒絕 |
 | `trash_card` | 寫 | （v2）把一張卡移到垃圾桶，可從垃圾桶還原 |

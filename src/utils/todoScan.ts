@@ -1,6 +1,7 @@
 // src/utils/todoScan.ts — 把所有白板上的待辦項目攤平成一張清單
 //
 // 任務中心與番茄鐘的「綁哪個待辦」都要這份清單，所以從 TaskCenter.tsx 抽出來共用。
+import { isPausedTodo } from './todoPause'
 import type { BoardRecord } from '../db'
 import { getCardShapes } from './snapshot'
 
@@ -20,6 +21,8 @@ export interface TaskItem {
     scheduledEnd?: string
     x: number
     y: number
+    /** 暫緩中（⏸）。任務中心分組、番茄鐘都不列，只放在「暫緩中 N 項」 */
+    paused?: boolean
 }
 
 /**
@@ -51,6 +54,7 @@ export function scanBoards(boards: BoardRecord[], opts?: { includeArchived?: boo
                     focusCount: typeof t.focusCount === 'number' ? t.focusCount : 0,
                     ...(t.scheduledStart && t.scheduledEnd ? { scheduledStart: t.scheduledStart, scheduledEnd: t.scheduledEnd } : {}),
                     x: shape.x ?? 0, y: shape.y ?? 0,
+                    ...(isPausedTodo(t) ? { paused: true } : {}),
                 })
             }
         }

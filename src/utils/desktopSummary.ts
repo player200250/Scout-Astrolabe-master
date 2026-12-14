@@ -14,6 +14,7 @@ import { boardHasLiveTasks } from './todoScan'
 import { findJournalCard } from './journalCards'
 import { toDateStr } from './date'
 import { isPastDue } from './dueStatus'
+import { isPausedTodo } from './todoPause'
 
 /** 摘要裡最多帶幾筆待辦（畫面只顯示 5 筆，其餘算進「還有 N 項」） */
 export const DESKTOP_TASK_LIMIT = 20
@@ -86,7 +87,7 @@ export function buildDesktopSummary(boards: BoardRecord[], today: string, now: n
         for (const shape of getCardShapes(board.snapshot)) {
             if (shape.props.type !== 'todo') continue
             for (const t of shape.props.todos ?? []) {
-                if (t.checked || !t.dueDate) continue
+                if (t.checked || !t.dueDate || isPausedTodo(t)) continue
                 if (t.dueDate > today) {
                     if (t.dueDate <= weekEnd) upcoming.push({ boardName: board.name, text: t.text, dueDate: t.dueDate, isOverdue: false })
                     continue

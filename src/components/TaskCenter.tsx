@@ -31,13 +31,15 @@ interface TaskCardProps {
     weekStr: string
     onJump: (boardId: string, shapeId: string, x: number, y: number) => void
     onFocus?: (item: TaskItem) => void
+    /** 暫緩這項（⏸）。有給才顯示按鈕 */
+    onPause?: (item: TaskItem) => void
     /** 有給才可拖（拖到別欄＝改到期日） */
     onDragStart?: (item: TaskItem) => void
     onDragEnd?: () => void
     isDragging?: boolean
 }
 
-export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
+export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
     const config = GROUP_CONFIG[getGroupKey(item.dueDate || undefined, todayStr, weekStr)]
     // 長文字：兩行截斷時才出現「展開」；只展開這一項，不跳白板
     const textRef = useRef<HTMLDivElement>(null)
@@ -139,6 +141,18 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart
                         }}
                     >{expanded ? '收起' : '展開'}</button>
                 )}
+                {onPause && !item.checked && (
+                    <button
+                        title="暫緩：先收起來，之後在週回顧「將來／也許」再看"
+                        onClick={e => { e.stopPropagation(); onPause(item) }}
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 3,
+                            fontSize: 11, color: T.textSecondary, background: 'transparent',
+                            border: `1px solid ${T.borderLight}`, borderRadius: 6,
+                            padding: '2px 7px', cursor: 'pointer', flexShrink: 0,
+                        }}
+                    ><Icon name="pause" />暫緩</button>
+                )}
                 {onFocus && !item.checked && (
                     // 常駐：原本只在 hover 時出現，驗收發現要先捲動才叫得出來。
                     <button
@@ -157,6 +171,58 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onDragStart
     )
 }
 
+/** 底部「⏸ 暫緩中 N 項」：平常收起，點了才展開；每項可「▶ 恢復」 */
+function PausedDrawer({ items, open, onToggle, onJump, onResume }: {
+    items: TaskItem[]
+    open: boolean
+    onToggle: () => void
+    onJump: (boardId: string, shapeId: string, x: number, y: number) => void
+    onResume?: (item: TaskItem) => void
+}) {
+    return (
+        <div data-testid="paused-drawer" style={{ flexShrink: 0, borderTop: `1px solid ${T.borderLight}`, padding: '6px 16px 10px' }}>
+            <button
+                onClick={onToggle}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0',
+                    fontSize: 13, color: T.textMuted,
+                }}
+            >
+                <Icon name="pause" />暫緩中 {items.length} 項{open ? '（收起）' : ''}
+            </button>
+            {open && (
+                <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                    {items.map(item => (
+                        <div key={itemKey(item)} style={{
+                            display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px',
+                            borderRadius: 8, background: T.bgCard, border: `1px solid ${T.borderLight}`,
+                        }}>
+                            <span
+                                title={item.todoText}
+                                onClick={() => onJump(item.boardId, item.shapeId, item.x, item.y)}
+                                style={{ flex: 1, minWidth: 0, fontSize: 13, color: T.textSecondary, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                            >⏸ {item.todoText}</span>
+                            <span style={{ fontSize: 11, color: T.textMuted, flexShrink: 0, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.boardName}</span>
+                            {onResume && (
+                                <button
+                                    onClick={() => onResume(item)}
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0,
+                                        fontSize: 12, color: T.accent, background: T.accentBg,
+                                        border: `1px solid ${T.accentBorder}`, borderRadius: 6,
+                                        padding: '2px 8px', cursor: 'pointer',
+                                    }}
+                                ><Icon name="play" />恢復</button>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
 interface TaskCenterProps {
     boards: BoardRecord[]
     onJump: (boardId: string, shapeId: string, x: number, y: number) => void
@@ -165,15 +231,19 @@ interface TaskCenterProps {
     onFocus?: (item: TaskItem) => void
     /** 卡片拖到別欄：改到期日（null＝清掉），並清掉排好的時段 */
     onMove?: (item: TaskItem, dueDate: string | null) => void
+    /** 暫緩／恢復（⏸／▶） */
+    onPause?: (item: TaskItem) => void
+    onResume?: (item: TaskItem) => void
 }
 
 const itemKey = (t: TaskItem) => `${t.boardId}_${t.shapeId}_${t.todoId}`
 
-export function TaskCenter({ boards, onJump, onClose, onFocus, onMove }: TaskCenterProps) {
+export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, onResume }: TaskCenterProps) {
     const [query, setQuery] = useState('')
     const [showDone, setShowDone] = useState(false)
     const [dragging, setDragging] = useState<TaskItem | null>(null)
     const [overKey, setOverKey] = useState<GroupKey | null>(null)
+    const [pausedOpen, setPausedOpen] = useState(false)
 
     const todayStr = getTodayStr()
     const weekStr = getWeekLaterStr()
@@ -184,9 +254,10 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove }: TaskCen
         [allItems, query, showDone, todayStr, weekStr],
     )
 
-    const overdueCount = allItems.filter(t => !t.checked && getGroupKey(t.dueDate || undefined, todayStr, weekStr) === 'overdue').length
-    const totalActive   = allItems.filter(t => !t.checked).length
-    const totalComplete = allItems.length - totalActive
+    const pausedItems = useMemo(() => allItems.filter(t => t.paused), [allItems])
+    const overdueCount = allItems.filter(t => !t.checked && !t.paused && getGroupKey(t.dueDate || undefined, todayStr, weekStr) === 'overdue').length
+    const totalActive   = allItems.filter(t => !t.checked && !t.paused).length
+    const totalComplete = allItems.filter(t => t.checked).length
 
     useEffect(() => {
         const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -237,8 +308,9 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove }: TaskCen
                 </label>
             )}
         >
+            <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <div style={{
-                height: '100%', boxSizing: 'border-box',
+                flex: 1, minHeight: 0, boxSizing: 'border-box',
                 display: 'flex', gap: 12, padding: 16,
                 overflowX: 'auto', overflowY: 'hidden',
             }}>
@@ -290,7 +362,7 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove }: TaskCen
                                     <TaskCard
                                         key={itemKey(item)}
                                         item={item} todayStr={todayStr} weekStr={weekStr}
-                                        onJump={onJump} onFocus={onFocus}
+                                        onJump={onJump} onFocus={onFocus} onPause={onPause}
                                         onDragStart={onMove ? setDragging : undefined}
                                         onDragEnd={() => { setDragging(null); setOverKey(null) }}
                                         isDragging={!!dragging && itemKey(dragging) === itemKey(item)}
@@ -300,6 +372,13 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove }: TaskCen
                         </section>
                     )
                 })}
+            </div>
+            {pausedItems.length > 0 && (
+                <PausedDrawer
+                    items={pausedItems} open={pausedOpen} onToggle={() => setPausedOpen(v => !v)}
+                    onJump={onJump} onResume={onResume}
+                />
+            )}
             </div>
         </FullscreenPanel>
     )

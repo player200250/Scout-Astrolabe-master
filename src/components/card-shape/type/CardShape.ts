@@ -89,6 +89,10 @@ export interface TodoItem {
     /** 排進行事曆的時段，本地時間 'YYYY-MM-DDTHH:mm'（不帶時區：「週三下午兩點」換時區也還是兩點）。沒排就沒有這兩欄 */
     scheduledStart?: string | null
     scheduledEnd?: string | null
+    /** 暫緩（⏸）：先收起來、之後還要做。沒有日期，只在週回顧「將來／也許」出現；任務中心等處都不列。沒有這欄＝false */
+    paused?: boolean
+    /** 暫緩的時間（ISO） */
+    pausedAt?: string | null
 }
 
 export interface TLCardProps {

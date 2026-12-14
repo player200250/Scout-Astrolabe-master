@@ -29,7 +29,7 @@ export interface GraphNode {
     todos?: TodoLike[]
 }
 
-export type TodoLike = { id?: string; text?: string; checked?: boolean; dueDate?: string | null }
+export type TodoLike = { id?: string; text?: string; checked?: boolean; dueDate?: string | null; paused?: boolean }
 
 /** 2026-09-20 依使用者指示把逾期項「標記並勾掉」時加的前綴：勾起來了，但不算完成 */
 export const FAILED_PREFIX = '❌ 失敗｜'
@@ -83,7 +83,7 @@ export function questProgress(todos: TodoLike[] | undefined, today: string): {
  * 附上「（M/D）」讓人一眼知道急不急。全部完成回 null。
  */
 export function pickNextStep(todos: TodoLike[] | undefined): string | null {
-    const open = (todos ?? []).map((t, i) => ({ t, i })).filter(x => !x.t.checked && (x.t.text ?? '').trim())
+    const open = (todos ?? []).map((t, i) => ({ t, i })).filter(x => !x.t.checked && !x.t.paused && (x.t.text ?? '').trim()) // 暫緩的不當下一步
     if (open.length === 0) return null
     open.sort((a, b) => {
         const da = a.t.dueDate || '9999-99-99', db = b.t.dueDate || '9999-99-99'
