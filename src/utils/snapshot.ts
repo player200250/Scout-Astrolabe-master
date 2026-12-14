@@ -1,4 +1,5 @@
 import type { TLEditorSnapshot } from 'tldraw'
+import { createTLSchema, defaultShapeSchemas, defaultBindingSchemas } from 'tldraw'
 
 export interface SnapshotTodo {
     id: string
@@ -73,14 +74,40 @@ export function withUpdatedStore(
     return { ...s, document: { ...s.document, store: newStore } } as unknown as TLEditorSnapshot
 }
 
+type SerializedSchema = MutableSnapshot['document']['schema']
+let currentSchema: SerializedSchema | null = null
+
+/**
+ * 跟白板 editor 同一套 schema（預設 shape＋card；CustomFrameShapeUtil 沿用 frame 的）序列化後的版本表。
+ *
+ * 不能寫成 `sequences: {}`：tldraw 載入時會把空表當成「全部停在第 0 版」，從頭跑一遍 migration，
+ * 其中 shape 的 AddMeta 會把 meta 重設成 {} ⇒ 程式建的卡（MCP／速記／手機建的板）一開板就丟掉
+ * 暫存標記（meta.staged）與 createdAt。我們寫進去的紀錄本來就是目前格式，蓋上目前版本表才對。
+ */
+export function currentSnapshotSchema(): SerializedSchema {
+    if (!currentSchema) {
+        currentSchema = createTLSchema({
+            shapes: { ...defaultShapeSchemas, card: {} },
+            bindings: defaultBindingSchemas,
+        }).serialize() as unknown as SerializedSchema
+    }
+    return structuredClone(currentSchema)
+}
+
+function hasSequences(schema: SerializedSchema | undefined): boolean {
+    return !!schema && !!schema.sequences && Object.keys(schema.sequences).length > 0
+}
+
 export function toMutableSnapshot(snapshot: TLEditorSnapshot | null): MutableSnapshot {
     if (snapshot) {
         const cloned = structuredClone(snapshot) as unknown as MutableSnapshot
-        if (!cloned.document) cloned.document = { store: {}, schema: { schemaVersion: 2, sequences: {} } }
+        if (!cloned.document) cloned.document = { store: {}, schema: currentSnapshotSchema() }
         if (!cloned.document.store) cloned.document.store = {}
+        // 舊版建出來、還沒被 editor 開過的板：版本表是空的 ⇒ 補上（理由見 currentSnapshotSchema）
+        if (!hasSequences(cloned.document.schema)) cloned.document.schema = currentSnapshotSchema()
         return cloned
     }
-    return { document: { store: {}, schema: { schemaVersion: 2, sequences: {} } }, session: {} }
+    return { document: { store: {}, schema: currentSnapshotSchema() }, session: {} }
 }
 
 export function toTLEditorSnapshot(snap: MutableSnapshot): TLEditorSnapshot {
