@@ -17,7 +17,7 @@ import { isPastDue } from './dueStatus'
 /** 摘要裡最多帶幾筆待辦（畫面只顯示 5 筆，其餘算進「還有 N 項」） */
 export const DESKTOP_TASK_LIMIT = 20
 export const DESKTOP_RECENT_LIMIT = 5
-/** 「本週到期」看幾天：明天起算到 today + 7（含） */
+/** 「7 天內到期」看幾天：明天起算到 today + 7（含） */
 export const DESKTOP_UPCOMING_DAYS = 7
 /** 快速筆記長度上限：main process 也會擋一次 */
 export const DESKTOP_NOTE_MAX = 5000

@@ -1,4 +1,4 @@
-// src/desktop/UpcomingCard.tsx — 本週到期：明天到 7 天後的待辦（唯讀）
+// src/desktop/UpcomingCard.tsx — 7 天內到期：明天到 7 天後的待辦（唯讀）
 // 跟 TasksCard 互補：那張看今天與逾期，這張看接下來幾天。點任何一筆都開任務中心（ADR 0009）。
 
 import type { DesktopSummary } from '../utils/desktopSummary'
@@ -23,7 +23,7 @@ export function UpcomingCard({ summary }: { summary: DesktopSummary | null }) {
     if (summary === null) {
         return (
             <section className="dt-card">
-                <div className="dt-card-title">本週到期</div>
+                <div className="dt-card-title">7 天內到期</div>
                 <div className="dt-waiting">等待 Scout…</div>
             </section>
         )
@@ -34,7 +34,7 @@ export function UpcomingCard({ summary }: { summary: DesktopSummary | null }) {
 
     return (
         <section className="dt-card">
-            <div className="dt-card-title">本週到期 <span className="dt-count">{count}</span></div>
+            <div className="dt-card-title">7 天內到期 <span className="dt-count">{count}</span></div>
             {count === 0 ? (
                 <div className="dt-hint">接下來 7 天沒有到期的待辦</div>
             ) : (

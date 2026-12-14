@@ -1,4 +1,4 @@
-// src/desktop/listKeys.ts — 清單的鍵盤操作（任務、本週到期、最近白板共用）
+// src/desktop/listKeys.ts — 清單的鍵盤操作（任務、7 天內到期、最近白板共用）
 //
 // Tab 在卡片之間跳：每張清單只有第一列在 Tab 順序裡，其他列 tabIndex=-1；
 // 進到清單後用 ↑↓（Home／End）移動，Enter 打開（列本身就是 button）。
