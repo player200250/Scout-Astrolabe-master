@@ -60,7 +60,8 @@ interface TaskCardProps {
 }
 
 export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, onDragStart, onDragEnd, isDragging, hideBoard }: TaskCardProps) {
-    const config = GROUP_CONFIG[getGroupKey(item.dueDate || undefined, todayStr, weekStr)]
+    // 已完成的日期一律用「之後」的灰色，不然過期的紅標看起來像還沒做
+    const config = GROUP_CONFIG[item.checked ? 'later' : getGroupKey(item.dueDate || undefined, todayStr, weekStr)]
     // 長文字：兩行截斷時才出現「展開」；只展開這一項，不跳白板
     const textRef = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(false)
@@ -123,7 +124,7 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                     {item.todoText}
                 </div>
                 {item.dueDate && (
-                    <span style={{
+                    <span data-testid="task-due" style={{
                         fontSize: 13, fontWeight: 500,
                         color: config.tagText, background: config.tagBg,
                         borderRadius: 5, padding: '1px 7px', flexShrink: 0, whiteSpace: 'nowrap',
@@ -132,56 +133,59 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                     </span>
                 )}
             </div>
-            <div style={{ fontSize: 13, color: T.textMuted, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
-                {!hideBoard && <span
+            {/* 白板標籤至少留 96px（名字更短就照名字寬）；放不下時右邊整組按鈕換到第二行 */}
+            <div style={{ fontSize: 13, color: T.textMuted, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', minWidth: 0 }}>
+                {!hideBoard && <span style={{ flex: '1 1 96px', minWidth: 0, maxWidth: 'max-content', display: 'flex' }}><span
                     title={item.boardName}
+                    data-testid="task-board"
                     style={{
-                        minWidth: 0, flexShrink: 1,
+                        minWidth: 0,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         fontSize: 13, lineHeight: 1.5, maxWidth: 150,
                         color: T.accent, background: T.accentBg,
                         border: `1px solid ${T.accentBorder}`,
                         borderRadius: 4, padding: '1px 6px',
                     }}
-                >{item.boardName}</span>}
+                >{item.boardName}</span></span>}
                 {item.focusCount > 0 && (
                     <span title={`跑完 ${item.focusCount} 個番茄`} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                         <Icon name="pomodoro" />{item.focusCount}
                     </span>
                 )}
-                <span style={{ flex: 1 }} />
-                {(truncated || expanded) && (
-                    <button
-                        onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
-                        style={{
-                            fontSize: 13, height: 26, color: T.textMuted, background: 'none',
-                            border: 'none', padding: '0 2px', cursor: 'pointer', flexShrink: 0,
-                        }}
-                    >{expanded ? '收起' : '展開'}</button>
-                )}
-                {onPause && !item.checked && (
-                    <button
-                        title="暫緩：先收起來，之後在週回顧「將來／也許」再看"
-                        onClick={e => { e.stopPropagation(); onPause(item) }}
-                        style={{
-                            height: 26, fontSize: 13, color: T.textSecondary, background: 'transparent',
-                            border: `1px solid ${T.borderLight}`, borderRadius: 6,
-                            padding: '0 9px', cursor: 'pointer', flexShrink: 0,
-                        }}
-                    >暫緩</button>
-                )}
-                {onFocus && !item.checked && (
-                    // 常駐：原本只在 hover 時出現，驗收發現要先捲動才叫得出來。
-                    <button
-                        title="綁這項開始專注"
-                        onClick={e => { e.stopPropagation(); onFocus(item) }}
-                        style={{
-                            height: 26, fontSize: 13, color: T.accent, background: T.accentBg,
-                            border: `1px solid ${T.accentBorder}`, borderRadius: 6,
-                            padding: '0 9px', cursor: 'pointer', flexShrink: 0,
-                        }}
-                    >專注</button>
-                )}
+                <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {(truncated || expanded) && (
+                        <button
+                            onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
+                            style={{
+                                fontSize: 13, height: 26, color: T.textMuted, background: 'none',
+                                border: 'none', padding: '0 2px', cursor: 'pointer', flexShrink: 0,
+                            }}
+                        >{expanded ? '收起' : '展開'}</button>
+                    )}
+                    {onPause && !item.checked && (
+                        <button
+                            title="暫緩：先收起來，之後在週回顧「將來／也許」再看"
+                            onClick={e => { e.stopPropagation(); onPause(item) }}
+                            style={{
+                                height: 26, fontSize: 13, color: T.textSecondary, background: 'transparent',
+                                border: `1px solid ${T.borderLight}`, borderRadius: 6,
+                                padding: '0 9px', cursor: 'pointer', flexShrink: 0,
+                            }}
+                        >暫緩</button>
+                    )}
+                    {onFocus && !item.checked && (
+                        // 常駐：原本只在 hover 時出現，驗收發現要先捲動才叫得出來。
+                        <button
+                            title="綁這項開始專注"
+                            onClick={e => { e.stopPropagation(); onFocus(item) }}
+                            style={{
+                                height: 26, fontSize: 13, color: T.accent, background: T.accentBg,
+                                border: `1px solid ${T.accentBorder}`, borderRadius: 6,
+                                padding: '0 9px', cursor: 'pointer', flexShrink: 0,
+                            }}
+                        >專注</button>
+                    )}
+                </span>
             </div>
         </div>
     )

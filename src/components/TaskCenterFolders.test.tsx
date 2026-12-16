@@ -151,3 +151,16 @@ describe('左側清單', () => {
         expect(screen.getByTitle('展開資料夾清單').textContent).toContain('全部')
     })
 })
+
+describe('已完成項目的截止日標籤', () => {
+    it('過期也用「之後」的灰色，沒完成的照舊用逾期色；兩種模式一樣', () => {
+        open({ boards: [board('a', '求職', [{ t: '做完', due: '2020-01-01', checked: true }, { t: '沒做', due: '2020-01-02' }])] })
+        fireEvent.click(screen.getByRole('checkbox'))
+        for (const mode of ['依時間', '依資料夾']) {
+            view(mode)
+            const tag = (t: string) => within(screen.getByTitle(t)).getByTestId('task-due').style.background
+            expect(tag('做完')).toBe('var(--due-later-tag-bg)')
+            expect(tag('沒做')).toBe('var(--due-overdue-tag-bg)')
+        }
+    })
+})
