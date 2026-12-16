@@ -204,7 +204,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                         { id: 'taskCenter', icon: 'taskCenter', label: '任務中心', title: '任務中心', onClick: () => onOpenPanel('taskCenter'), isActive: activePanel === 'taskCenter', badge: overdueCount > 0 ? { count: overdueCount, tone: 'red' } : todayCount > 0 ? { count: todayCount, tone: 'orange' } : undefined },
                         { id: 'reviewCenter', icon: 'reviewCenter', label: '復盤中心', title: '復盤中心 (Ctrl+Shift+C)', onClick: () => onOpenPanel('reviewCenter'), isActive: activePanel === 'reviewCenter' },
                         { id: 'knowledgeGraph', icon: 'knowledgeGraph', label: '知識圖譜', title: '知識圖譜 (Ctrl+Shift+G)', onClick: () => onOpenPanel('knowledgeGraph'), isActive: activePanel === 'knowledgeGraph' },
-                        { id: 'pomodoro', icon: 'pomodoro', label: '番茄鐘', title: pomodoroNote?.title ?? '番茄鐘', onClick: () => onOpenPanel('pomodoro'), isActive: activePanel === 'pomodoro', note: pomodoroNote?.text },
+                        { id: 'pomodoro', icon: 'pomodoro', label: '番茄鐘', title: pomodoroNote?.title ?? '番茄鐘', onClick: () => onOpenPanel('pomodoro'), isActive: activePanel === 'pomodoro', note: pomodoroNote?.text, notePaused: pomodoroNote?.paused },
                         ...(onToggleDesktop ? [{ id: 'desktop', icon: 'desktopWidget', label: 'Scout Desktop', title: (desktopOpen ? '關閉' : '開啟') + ' Scout Desktop (Ctrl+Alt+D)', onClick: onToggleDesktop, isActive: !!desktopOpen } satisfies SidebarNavItem] : []),
                         { id: 'trash', icon: 'trash', label: '垃圾桶', title: '垃圾桶 (Ctrl+Shift+T)', onClick: () => onOpenPanel('trash'), isActive: false, badge: (trashCount ?? 0) > 0 ? { count: trashCount!, tone: 'gray' } : undefined },
                     ]
@@ -228,10 +228,10 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                 const isLast = idx === navigationStack.length - 1
                                 return (
                                     <React.Fragment key={boardId}>
-                                        {idx > 0 && <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>›</span>}
+                                        {idx > 0 && <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
                                         <span
                                             onClick={() => !isLast && onSwitch(boardId)}
-                                            style={{ fontSize: 11, cursor: isLast ? 'default' : 'pointer', color: isLast ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isLast ? 600 : 400 }}
+                                            style={{ fontSize: 13, cursor: isLast ? 'default' : 'pointer', color: isLast ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isLast ? 600 : 400 }}
                                         >{b.name}</span>
                                     </React.Fragment>
                                 )
@@ -239,7 +239,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                         </div>
                         <button
                             onClick={onBack}
-                            style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0' }}
+                            style={{ fontSize: 13, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0' }}
                         >← 返回</button>
                     </div>
                 )}
@@ -285,7 +285,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                 style={{
                                     position: 'relative', borderRadius: 7,
                                     background: isActive ? 'rgba(37,99,235,0.1)' : isHovered ? hoverBg : 'transparent',
-                                    cursor: 'pointer', height: 32,
+                                    cursor: 'pointer', height: 34,
                                     display: 'flex', alignItems: 'center', gap: 7,
                                     padding: '0 6px 0 8px',
                                     transition: 'background 0.1s',
@@ -313,13 +313,13 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                         value={board.name}
                                         onCommit={v => commitRename(board.id, v)}
                                         onCancel={() => setRenamingId(null)}
-                                        style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 12, padding: '1px 0', minWidth: 0 }}
+                                        style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 14, padding: '1px 0', minWidth: 0 }}
                                     />
                                 ) : (
                                     <span
                                         onDoubleClick={e => { e.stopPropagation(); startRename(board) }}
                                         style={{
-                                            flex: 1, fontSize: 12.5,
+                                            flex: 1, fontSize: 14,
                                             color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                                             fontWeight: isActive ? 600 : 400,
                                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -334,7 +334,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                         {!board.isInbox && (() => {
                                             const staged = countStagedCached(board.snapshot)
                                             return staged > 0 && (
-                                                <span title={`暫存區有 ${staged} 張卡片還沒排上白板`} style={{ flexShrink: 0, marginLeft: 'auto', fontSize: 11, color: T.accent, fontWeight: 400 }}>暫存 {staged}</span>
+                                                <span title={`暫存區有 ${staged} 張卡片還沒排上白板`} style={{ flexShrink: 0, marginLeft: 'auto', fontSize: 13, color: T.accent, fontWeight: 400 }}>暫存 {staged}</span>
                                             )
                                         })()}
                                         {board.isInbox && inboxCardCount > 0 && (
@@ -378,7 +378,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                         >
                             <span style={{ fontSize: 8, color: 'var(--text-muted)', transition: 'transform 0.15s', transform: open ? 'rotate(90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▶</span>
                             {icon && <Icon name={icon} style={{ width: 12, height: 12 }} />}
-                            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none' }}>{label}</span>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none' }}>{label}</span>
                         </button>
                     )
 
@@ -475,12 +475,12 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                                             value={folder.name}
                                                             onCommit={v => commitRename(folder.id, v)}
                                                             onCancel={() => setRenamingId(null)}
-                                                            style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 10, padding: '1px 0', fontWeight: 700, letterSpacing: '0.7px', textTransform: 'uppercase' }}
+                                                            style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 13, padding: '1px 0', fontWeight: 700, letterSpacing: '0.7px', textTransform: 'uppercase' }}
                                                         />
                                                     ) : (
                                                         <span
                                                             onDoubleClick={e => { e.stopPropagation(); setRenamingId(folder.id) }}
-                                                            style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                                            style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                                                         >
                                                             {folder.name}{folderBoards.length > 0 ? ` (${folderBoards.length})` : ''}
                                                         </span>
@@ -527,12 +527,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                     )
                 })()}
 
-                {!collapsed && (
-                    <SidebarFooter
-                        onOpenPanel={onOpenPanel}
-                        onToggleTheme={onToggleTheme}
-                    />
-                )}
+                <SidebarFooter onOpenPanel={onOpenPanel} onToggleTheme={onToggleTheme} collapsed={collapsed} />
             </div>
 
             {/* 右鍵選單 */}

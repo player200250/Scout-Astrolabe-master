@@ -38,6 +38,8 @@ export interface NavEntry {
     badge?: { count: number; tone: BadgeTone }
     /** 徽章放不下的短文字（番茄鐘的「專注 24:31」） */
     note?: string
+    /** 暫停中：短文字改灰色 */
+    notePaused?: boolean
 }
 
 export interface NavLayout<E extends NavEntry> {
@@ -47,14 +49,14 @@ export interface NavLayout<E extends NavEntry> {
     more: E[]
     /** 「更多」收著時，正開著的功能在裡面：那行要變成選中、寫出名稱 */
     hiddenActive: E | null
-    /** 「更多」收著時要往上冒的徽章（紅優先，灰的不冒） */
-    hiddenBadge: NavEntry['badge'] | null
+    /** 「更多」收著時裡面有急的項目：那行只顯示一個這個顏色的圓點（紅優先、再橘，灰的不冒） */
+    hiddenTone: 'red' | 'orange' | null
 }
 
 export function layoutNav<E extends NavEntry>(items: E[], pinned: NavId[], moreOpen: boolean): NavLayout<E> {
     const top = items.filter(i => pinned.includes(i.id))
     const more = items.filter(i => !pinned.includes(i.id))
-    if (moreOpen) return { top, more, hiddenActive: null, hiddenBadge: null }
+    if (moreOpen) return { top, more, hiddenActive: null, hiddenTone: null }
 
     // 番茄鐘計時中又收在「更多」裡：暫時排到常駐區最後一行
     const timer = more.find(i => i.id === 'pomodoro' && i.note)
@@ -64,6 +66,6 @@ export function layoutNav<E extends NavEntry>(items: E[], pinned: NavId[], moreO
         more,
         // Scout Desktop 是獨立視窗，開著不算，不然會一直亮
         hiddenActive: hidden.find(i => i.isActive && i.id !== 'desktop') ?? null,
-        hiddenBadge: (hidden.find(i => i.badge?.tone === 'red') ?? hidden.find(i => i.badge?.tone === 'orange'))?.badge ?? null,
+        hiddenTone: (['red', 'orange'] as const).find(tone => hidden.some(i => i.badge?.tone === tone)) ?? null,
     }
 }
