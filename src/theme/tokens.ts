@@ -51,6 +51,7 @@ export const T = {
     badgeRed: 'var(--badge-red)',
     badgeOrange: 'var(--badge-orange)',
     badgeGray: 'var(--badge-gray)',
+    folderAccent: 'var(--folder-accent)',
 
     // 陰影
     shadowHairline: 'var(--shadow-hairline)',

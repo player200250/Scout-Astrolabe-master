@@ -57,6 +57,8 @@
     --badge-orange: #c2410c;
     --badge-gray: #64748b;
 
+    --folder-accent: #6d28d9;    /* 任務中心「依資料夾」：資料夾組的上邊框 */
+
     /* ---- 陰影 ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.06);
     --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
@@ -117,6 +119,8 @@
     --badge-red: #dc2626;
     --badge-orange: #c2410c;
     --badge-gray: #475569;
+
+    --folder-accent: #a78bfa;
 
     /* ---- 陰影（暗色需要更重才看得出層次） ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.3);
