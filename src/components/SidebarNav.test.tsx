@@ -80,12 +80,15 @@ describe('SidebarNav 展開', () => {
         expect(more().textContent).toBe('更多5')
     })
 
-    it('收著的徽章往上冒：紅優先於橘，灰的不冒；展開後改回項數', () => {
+    it('收著急的項目：只顯示一個圓點、不寫數字（紅優先於橘），灰的不冒；展開後改回項數', () => {
         localStorage.setItem('sidebar-pinned', '["home"]')
         const { rerender } = render(<Host over={{ inbox: { badge: { count: 2, tone: 'orange' } }, taskCenter: { badge: { count: 7, tone: 'red' } }, trash: { badge: { count: 3, tone: 'gray' } } }} />)
-        expect(more().textContent).toBe('更多7')
+        expect(more().textContent).toBe('更多')
+        expect(screen.getAllByTestId('urgent-dot')).toHaveLength(1)
+        expect(screen.getByTestId('urgent-dot').style.background).toBe('var(--badge-red)')
         fireEvent.click(more())
         expect(more().textContent).toBe('更多8')
+        expect(screen.queryByTestId('urgent-dot')).toBeNull()
         fireEvent.click(more())
         rerender(<Host over={{ trash: { badge: { count: 3, tone: 'gray' } } }} />)
         expect(more().textContent).toBe('更多8')
@@ -101,6 +104,25 @@ describe('SidebarNav 收合', () => {
         fireEvent.click(screen.getByTitle('展開「更多」（5 項）'))
         expect(titles()).toHaveLength(10)
         expect(localStorage.getItem('sidebar-more-open')).toBe('true')
+    })
+
+    it('右鍵也能釘選、開自訂；收著兩個紅徽章時「更多」只有一個紅點', () => {
+        localStorage.setItem('sidebar-more-open', 'true')
+        const red = { badge: { count: 5, tone: 'red' as const } }
+        render(<Host collapsed over={{ inbox: red, taskCenter: red }} />)
+        const pick = (title: string, item: string) => {
+            fireEvent.contextMenu(screen.getByTitle(title))
+            fireEvent.click(screen.getByRole('menuitem', { name: item }))
+        }
+        pick('知識圖譜', '釘在上方（常駐）')
+        expect(JSON.parse(localStorage.getItem('sidebar-pinned')!)).toContain('knowledgeGraph')
+        pick('收件匣', '取消釘選')
+        pick('任務中心', '取消釘選')
+        fireEvent.click(screen.getByTitle('收起「更多」'))
+        expect(screen.getAllByTestId('urgent-dot')).toHaveLength(1)
+        onCustomize.mockClear()
+        pick('主頁', '自訂側邊欄…')
+        expect(onCustomize).toHaveBeenCalledTimes(1)
     })
 })
 

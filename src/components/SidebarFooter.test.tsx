@@ -46,4 +46,12 @@ describe('SidebarFooter', () => {
         // 點完後選單收起
         expect(screen.queryByText('使用導覽')).toBeNull()
     })
+
+    it('收合時只有主題、設定、工具，工具選單照樣能開', () => {
+        const p = renderFooter({ collapsed: true })
+        expect(screen.getAllByRole('button').map(b => b.title)).toEqual(['切換暗色模式', '設定', '工具'])
+        fireEvent.click(screen.getByTitle('工具'))
+        fireEvent.click(screen.getByText('雲端同步'))
+        expect(p.onOpenPanel).toHaveBeenCalledWith('cloudSync')
+    })
 })

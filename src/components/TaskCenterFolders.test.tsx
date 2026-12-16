@@ -79,6 +79,45 @@ describe('依資料夾分組', () => {
     })
 })
 
+describe('顯示已完成、搜尋', () => {
+    const withDone = [...boards, board('job', '求職板', [{ t: '投遞', checked: true }])]
+    const showDone = () => fireEvent.click(screen.getByLabelText('顯示已完成'))
+    const search = (v: string) => fireEvent.change(screen.getByPlaceholderText('搜尋待辦、白板…'), { target: { value: v } })
+
+    it('已完成排在每欄最下面一段；只剩已完成的組勾了才出現', () => {
+        open({ boards: withDone }); view('依資料夾')
+        expect(cols()).not.toContain('group-board:job')
+        showDone()
+        expect(cols().at(-1)).toBe('group-board:job')
+        const sr = screen.getByTestId('group-board:sr')
+        expect(within(sr).getByText('已完成 1')).toBeTruthy()
+        expect(texts(sr)).toEqual(['早', '晚', '完'])
+        const job = screen.getByTestId('group-board:job')
+        expect(texts(job)).toEqual(['投遞'])
+        expect(within(job).queryByText(/無截止日/)).toBeNull()
+        showDone()
+        expect(cols()).not.toContain('group-board:job')
+    })
+
+    it('搜尋：沒符合的欄藏起來，左邊數字改成符合數、0 的變淡不移除；清掉就恢復', () => {
+        open(); view('依資料夾')
+        search('星')
+        expect(cols()).toEqual(['group-folder:f1'])
+        expect(rail().getByTitle('全部').textContent).toBe('全部3')
+        expect(rail().getByTitle('遊戲設計').textContent).toBe('遊戲設計3')
+        expect(rail().getByTitle('Suitcase').textContent).toBe('Suitcase0')
+        expect(rail().getByTitle('Suitcase').style.opacity).toBe('0.45')
+        search('')
+        expect(rail().getByTitle('Suitcase').textContent).toBe('Suitcase3')
+        expect(rail().getByTitle('Suitcase').style.opacity).toBe('1')
+    })
+
+    it('依時間搜尋：空的欄照舊顯示，寫「沒有符合」', () => {
+        open(); search('早')
+        expect(screen.getAllByText('沒有符合')).toHaveLength(3)
+    })
+})
+
 describe('左側清單', () => {
     it('數字是未完成且沒暫緩的；點了篩選，切換模式後維持，可疊加搜尋', () => {
         open()

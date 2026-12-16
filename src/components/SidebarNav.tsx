@@ -83,14 +83,26 @@ function Row({ icon, active, label, title, right, onClick, onContextMenu, expand
     )
 }
 
+/** 10px 圓點＋2px 側欄底色外框（外框另外算，圓點本身就是 10px） */
+function Dot({ color, label, testId, style }: { color: string; label?: string; testId: string; style: CSSProperties }) {
+    return (
+        <span data-testid={testId} role={label ? 'img' : undefined} aria-label={label} style={{
+            width: 10, height: 10, boxSizing: 'content-box', flexShrink: 0, borderRadius: 999,
+            background: color, border: `2px solid ${T.bgSidebar}`, pointerEvents: 'none', ...style,
+        }} />
+    )
+}
+const CORNER: CSSProperties = { position: 'absolute', top: -2, right: -2 }
+
 /** 收合時的一顆圖示鈕 */
-function IconButton({ icon, active, title, badge, dot, onClick, expanded }: {
+function IconButton({ icon, active, title, badge, dot, onClick, onContextMenu, expanded }: {
     icon: IconName
     active: boolean
     title: string
     badge?: NavEntry['badge']
-    dot?: boolean
+    dot?: ReactNode
     onClick: () => void
+    onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void
     expanded?: boolean
 }) {
     const bg = active ? T.accentBg : 'transparent'
@@ -98,6 +110,7 @@ function IconButton({ icon, active, title, badge, dot, onClick, expanded }: {
         <div style={{ position: 'relative' }}>
             <button
                 onClick={onClick}
+                onContextMenu={onContextMenu}
                 title={title}
                 aria-label={title}
                 aria-expanded={expanded}
@@ -119,28 +132,55 @@ function IconButton({ icon, active, title, badge, dot, onClick, expanded }: {
                     fontSize: 13, fontWeight: 700, lineHeight: '14px', textAlign: 'center', pointerEvents: 'none',
                 }}>{countText(badge.count)}</span>
             )}
-            {/* 收合時放不下「專注 24:31」，用一個點表示正在計時 */}
-            {!badge && dot && (
-                <span data-testid="timer-dot" style={{
-                    position: 'absolute', top: -2, right: -2, width: 10, height: 10, boxSizing: 'border-box',
-                    borderRadius: 999, background: T.accent, border: `2px solid ${T.bgSidebar}`, pointerEvents: 'none',
-                }} />
-            )}
+            {!badge && dot}
         </div>
     )
 }
 
 export function SidebarNav({ items, collapsed, sidebarWidth, pinned, moreOpen, onTogglePin, onToggleMore, onCustomize }: SidebarNavProps) {
     const [menu, setMenu] = useState<{ id: NavId; y: number } | null>(null)
-    const { top, more, hiddenActive, hiddenBadge } = layoutNav(items, pinned, moreOpen)
+    const { top, more, hiddenActive, hiddenTone } = layoutNav(items, pinned, moreOpen)
     const moreIcon: IconName = moreOpen ? 'chevronDown' : 'chevronRight'
     const moreTitle = moreOpen ? '收起「更多」' : `展開「更多」（${more.length} 項）`
+    const urgentDot = (style: CSSProperties) => hiddenTone && (
+        <Dot testId="urgent-dot" color={TONE[hiddenTone]} label="「更多」裡有急的項目" style={style} />
+    )
+
+    // 展開、收合都能按右鍵
+    const openMenu = (id: NavId) => (e: MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const y = e.currentTarget.getBoundingClientRect().top
+        setMenu({ id, y: Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8)) })
+    }
+    const menuPinned = !!menu && pinned.includes(menu.id)
+    // 掛到 body：側欄有 backdrop-filter＋overflow hidden，留在裡面的 fixed 會以側欄為準、還會被切掉
+    const menuNode = menu && createPortal(<>
+        <div
+            style={{ position: 'fixed', inset: 0, zIndex: Z_CLICK_AWAY }}
+            onClick={() => setMenu(null)}
+            onContextMenu={e => { e.preventDefault(); setMenu(null) }}
+        />
+        <div role="menu" style={{
+            position: 'fixed', right: sidebarWidth + 8, top: menu.y, zIndex: Z_MODAL,
+            width: MENU_WIDTH, boxSizing: 'border-box', padding: 4, borderRadius: 10,
+            background: T.bgPanel, border: `1px solid ${T.borderMid}`, boxShadow: T.shadowLg,
+        }}>
+            <MenuItem
+                icon={menuPinned ? 'unpin' : 'pin'} label={menuPinned ? '取消釘選' : '釘在上方（常駐）'}
+                onClick={() => { onTogglePin(menu.id); setMenu(null) }}
+            />
+            <MenuItem icon="settings" label="自訂側邊欄…" onClick={() => { setMenu(null); onCustomize() }} />
+        </div>
+    </>, document.body)
 
     if (collapsed) {
         const button = (item: SidebarNavItem) => (
             <IconButton
                 key={item.id} icon={item.icon} active={item.isActive} title={item.title}
-                badge={item.badge} dot={!!item.note} onClick={item.onClick}
+                badge={item.badge} onClick={item.onClick} onContextMenu={openMenu(item.id)}
+                // 收合時放不下「專注 24:31」，用一個點表示正在計時
+                dot={item.note && <Dot testId="timer-dot" color={T.accent} style={CORNER} />}
             />
         )
         return (
@@ -150,10 +190,12 @@ export function SidebarNav({ items, collapsed, sidebarWidth, pinned, moreOpen, o
                     <div style={{ width: 28, height: 1, background: T.borderLight, margin: '2px 0' }} />
                     <IconButton
                         icon={moreIcon} active={!!hiddenActive} expanded={moreOpen} onClick={onToggleMore}
+                        dot={urgentDot(CORNER)}
                         title={hiddenActive ? `更多 · ${hiddenActive.label}` : moreTitle}
                     />
                     {moreOpen && more.map(button)}
                 </>)}
+                {menuNode}
             </div>
         )
     }
@@ -162,19 +204,13 @@ export function SidebarNav({ items, collapsed, sidebarWidth, pinned, moreOpen, o
         <Row
             key={item.id} icon={item.icon} active={item.isActive} label={item.label} title={item.title}
             onClick={item.onClick}
-            onContextMenu={e => {
-                e.preventDefault()
-                e.stopPropagation()
-                const y = e.currentTarget.getBoundingClientRect().top
-                setMenu({ id: item.id, y: Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8)) })
-            }}
+            onContextMenu={openMenu(item.id)}
             right={item.badge ? <RowBadge badge={item.badge} /> : item.note ? (
                 // 等寬數字，否則秒數跳動時整排字會左右抖
-                <span style={{ marginRight: 12, fontSize: 13, color: T.accent, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{item.note}</span>
+                <span style={{ marginRight: 12, fontSize: 13, color: item.notePaused ? T.textSecondary : T.accent, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{item.note}</span>
             ) : undefined}
         />
     )
-    const menuPinned = !!menu && pinned.includes(menu.id)
 
     return (
         <div data-testid="sidebar-nav" style={{ flexShrink: 0, borderBottom: `1px solid ${T.borderLight}`, paddingBottom: 6 }}>
@@ -184,32 +220,13 @@ export function SidebarNav({ items, collapsed, sidebarWidth, pinned, moreOpen, o
                 <Row
                     icon={moreIcon} active={!!hiddenActive} title={moreTitle} expanded={moreOpen} onClick={onToggleMore}
                     label={hiddenActive ? `更多 · ${hiddenActive.label}` : '更多'}
-                    right={hiddenBadge ? <RowBadge badge={hiddenBadge} /> : (
+                    right={hiddenTone ? urgentDot({ marginRight: 14 }) : (
                         <span style={{ marginRight: 12, fontSize: 13, color: T.textSecondary, flexShrink: 0 }}>{more.length}</span>
                     )}
                 />
             )}
             {moreOpen && more.map(row)}
-
-            {/* 掛到 body：側欄有 backdrop-filter＋overflow hidden，留在裡面的 fixed 會以側欄為準、還會被切掉 */}
-            {menu && createPortal(<>
-                <div
-                    style={{ position: 'fixed', inset: 0, zIndex: Z_CLICK_AWAY }}
-                    onClick={() => setMenu(null)}
-                    onContextMenu={e => { e.preventDefault(); setMenu(null) }}
-                />
-                <div role="menu" style={{
-                    position: 'fixed', right: sidebarWidth + 8, top: menu.y, zIndex: Z_MODAL,
-                    width: MENU_WIDTH, boxSizing: 'border-box', padding: 4, borderRadius: 10,
-                    background: T.bgPanel, border: `1px solid ${T.borderMid}`, boxShadow: T.shadowLg,
-                }}>
-                    <MenuItem
-                        icon={menuPinned ? 'unpin' : 'pin'} label={menuPinned ? '取消釘選' : '釘在上方（常駐）'}
-                        onClick={() => { onTogglePin(menu.id); setMenu(null) }}
-                    />
-                    <MenuItem icon="settings" label="自訂側邊欄…" onClick={() => { setMenu(null); onCustomize() }} />
-                </div>
-            </>, document.body)}
+            {menuNode}
         </div>
     )
 }

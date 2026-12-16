@@ -130,6 +130,8 @@ export interface PomodoroNavNote {
     /** 「專注 23:41」「休息 8:12」「暫停 23:41」 */
     text: string
     color: string
+    /** 暫停中（側欄用灰字，跟計時中分開） */
+    paused: boolean
     /** 滑過時的說明，有綁待辦就帶上 */
     title: string
 }
@@ -146,7 +148,7 @@ export function navNote(state: PomodoroState, now: number): PomodoroNavNote | nu
     const color = !running ? PHASE_COLOR.paused : phaseAccent(state.phase)
     const status = running ? `${phaseLabel(state.phase)}中` : `暫停（${phaseLabel(state.phase)}）`
     const title = `番茄鐘 · ${status}${state.linkedTask ? ` · 綁：${state.linkedTask.text}` : ''}`
-    return { text: `${short} ${rem}`, color, title }
+    return { text: `${short} ${rem}`, color, paused: !running, title }
 }
 
 export function formatRemaining(ms: number): string {
