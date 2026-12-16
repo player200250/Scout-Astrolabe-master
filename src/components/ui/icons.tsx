@@ -32,7 +32,7 @@ import {
     Pilcrow, Heading1, Heading2, Heading3, List, ListOrdered, Quote, SquareCode, Minus,
     Sigma, Bold, Italic, Underline, Strikethrough, Highlighter, Code,
     Timer, Play, Pause, RotateCcw, SkipForward, Settings,
-    Magnet, Grid2x2, AppWindow,
+    Magnet, Grid2x2, AppWindow, Wrench, ChevronDown,
 } from 'lucide-react'
 
 /** 線寬：1.75 比 lucide 預設的 2 細一點，跟 13–14px 的中文字重比較搭。 */
@@ -77,6 +77,8 @@ const REGISTRY = {
     themeLight: Sun,
     themeDark: Moon,
     more: Ellipsis,
+    /** 側欄底部「工具」選單（原本是 more；跟功能區的「更多」撞名才改） */
+    tools: Wrench,
 
     // 清單／群組
     pin: Pin,
@@ -108,6 +110,7 @@ const REGISTRY = {
     star: Star,
     close: X,
     chevronRight: ChevronRight,
+    chevronDown: ChevronDown,
 
     // 右鍵選單：卡片操作
     zoomToCard: ZoomIn,

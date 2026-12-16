@@ -47,6 +47,11 @@ export const T = {
     warnBg: 'var(--warn-bg)',
     successBg: 'var(--success-bg)',
 
+    // 數字徽章底（白字）
+    badgeRed: 'var(--badge-red)',
+    badgeOrange: 'var(--badge-orange)',
+    badgeGray: 'var(--badge-gray)',
+
     // 陰影
     shadowHairline: 'var(--shadow-hairline)',
     shadowSm: 'var(--shadow-sm)',

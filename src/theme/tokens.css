@@ -52,6 +52,11 @@
     --warn-bg: #fff7ed;
     --success-bg: #f8fff8;
 
+    /* ---- 數字徽章底（上面一律白字，對比都在 4.5 以上） ---- */
+    --badge-red: #dc2626;
+    --badge-orange: #c2410c;
+    --badge-gray: #64748b;
+
     /* ---- 陰影 ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.06);
     --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
@@ -108,6 +113,10 @@
     --warn: #fdba74;
     --warn-bg: #431407;
     --success-bg: #1a2e1a;
+
+    --badge-red: #dc2626;
+    --badge-orange: #c2410c;
+    --badge-gray: #475569;
 
     /* ---- 陰影（暗色需要更重才看得出層次） ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.3);

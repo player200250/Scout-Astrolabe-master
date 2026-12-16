@@ -17,12 +17,30 @@ import { useIsDark } from '../theme/ThemeContext'
 import { isSoundOn, setSoundOn } from '../utils/chime'
 import type { AppSettings, AppSettingKey } from '../electron-api'
 import type { PanelName } from '../hooks/usePanelState'
+import { NAV_IDS, type NavId } from '../utils/sidebarNav'
 
 interface SettingsPanelProps {
     onClose: () => void
     onToggleTheme: () => void
     /** 連到既有面板（會先關掉設定頁） */
     onOpenPanel: (name: PanelName) => void
+    /** 側邊欄常駐項目（與側欄右鍵選單同一份狀態） */
+    pinnedNav: NavId[]
+    onTogglePinNav: (id: NavId) => void
+    /** 有沒有 Scout Desktop（PWA 沒有，就少一個勾選框） */
+    hasDesktop: boolean
+}
+
+const NAV_LABEL: Record<NavId, { label: string; icon: IconName }> = {
+    home: { label: '主頁', icon: 'home' },
+    inbox: { label: '收件匣', icon: 'inbox' },
+    cardLibrary: { label: '卡片庫', icon: 'cardLibrary' },
+    taskCenter: { label: '任務中心', icon: 'taskCenter' },
+    reviewCenter: { label: '復盤中心', icon: 'reviewCenter' },
+    knowledgeGraph: { label: '知識圖譜', icon: 'knowledgeGraph' },
+    pomodoro: { label: '番茄鐘', icon: 'pomodoro' },
+    desktop: { label: 'Scout Desktop', icon: 'desktopWidget' },
+    trash: { label: '垃圾桶', icon: 'trash' },
 }
 
 type CategoryId = 'appearance' | 'window' | 'pomodoro' | 'connection' | 'data' | 'help'
@@ -36,7 +54,7 @@ const CATEGORIES: { id: CategoryId; label: string; icon: IconName }[] = [
     { id: 'help', label: '說明', icon: 'onboarding' },
 ]
 
-export function SettingsPanel({ onClose, onToggleTheme, onOpenPanel }: SettingsPanelProps) {
+export function SettingsPanel({ onClose, onToggleTheme, onOpenPanel, pinnedNav, onTogglePinNav, hasDesktop }: SettingsPanelProps) {
     const isDark = useIsDark()
     const api = window.electronAPI
     // null＝還在讀，或不是桌面版（手機／瀏覽器沒有托盤）
@@ -63,11 +81,25 @@ export function SettingsPanel({ onClose, onToggleTheme, onOpenPanel }: SettingsP
     }
 
     const content: Record<CategoryId, ReactNode> = {
-        appearance: (
+        appearance: (<>
             <Rows>
                 <ToggleRow label="深色模式" checked={isDark} onChange={() => onToggleTheme()} />
             </Rows>
-        ),
+            <h3 style={{ fontSize: 15, fontWeight: 700, color: T.textPrimary, margin: '20px 0 8px' }}>側邊欄常駐項目</h3>
+            <div style={{ background: T.bgCard, border: `1px solid ${T.borderLight}`, borderRadius: 10, padding: '8px 14px 12px' }}>
+                {NAV_IDS.filter(id => hasDesktop || id !== 'desktop').map(id => (
+                    <label key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 34, fontSize: 14, color: T.textPrimary, cursor: 'pointer' }}>
+                        <input
+                            type="checkbox" checked={pinnedNav.includes(id)} onChange={() => onTogglePinNav(id)}
+                            style={{ width: 18, height: 18, margin: 0, cursor: 'pointer', flexShrink: 0 }}
+                        />
+                        <span style={{ color: T.textSecondary, display: 'flex' }}><Icon name={NAV_LABEL[id].icon} size="md" /></span>
+                        {NAV_LABEL[id].label}
+                    </label>
+                ))}
+                <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 6 }}>沒勾的會收進「更多」</div>
+            </div>
+        </>),
         window: sys ? (
             <Rows>
                 <ToggleRow

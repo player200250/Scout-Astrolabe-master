@@ -55,7 +55,7 @@ export function SidebarFooter({ onOpenPanel,  onToggleTheme }: SidebarFooterProp
                 <div style={{ position: 'relative' }}>
                     <button
                         onClick={() => setMoreMenuOpen(v => !v)}
-                        title="更多選項"
+                        title="工具"
                         style={{
                             ...iconBtnStyle,
                             background: moreMenuOpen ? iconHoverBg : 'transparent',
@@ -63,7 +63,7 @@ export function SidebarFooter({ onOpenPanel,  onToggleTheme }: SidebarFooterProp
                         }}
                         onMouseEnter={e => (e.currentTarget.style.background = iconHoverBg)}
                         onMouseLeave={e => (e.currentTarget.style.background = moreMenuOpen ? iconHoverBg : 'transparent')}
-                    ><Icon name="more" size="md" /></button>
+                    ><Icon name="tools" size="md" /></button>
                     {moreMenuOpen && (
                         <>
                             <div style={{ position: 'fixed', inset: 0, zIndex: Z_CLICK_AWAY }} onClick={() => setMoreMenuOpen(false)} />

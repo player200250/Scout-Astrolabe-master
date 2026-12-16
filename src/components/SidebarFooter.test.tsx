@@ -33,11 +33,11 @@ describe('SidebarFooter', () => {
         expect(p.onToggleTheme).toHaveBeenCalledTimes(1)
     })
 
-    it('「更多」選單預設收起，點開後才出現「使用導覽」', () => {
+    it('「工具」選單預設收起，點開後才出現「使用導覽」', () => {
         const p = renderFooter()
         expect(screen.queryByText('使用導覽')).toBeNull()
 
-        fireEvent.click(screen.getByTitle('更多選項'))
+        fireEvent.click(screen.getByTitle('工具'))
         const item = screen.getByText('使用導覽')
         expect(item).toBeTruthy()
 
