@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useBoardManager } from './hooks/useBoardManager'
 import { usePanelState } from './hooks/usePanelState'
 import { useTheme } from './hooks/useTheme'
+import { useSidebarNav } from './hooks/useSidebarNav'
 import { useOverdueStats } from './hooks/useOverdueStats'
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys'
 import { usePomodoro } from './hooks/usePomodoro'
@@ -95,6 +96,7 @@ export default function App() {
     const bannerShownRef = useRef(false)
 
     const { overdueCount, todayCount } = useOverdueStats(boards)
+    const sidebarNav = useSidebarNav()
 
     useEffect(() => {
         if (loading) return
@@ -279,6 +281,10 @@ export default function App() {
                 onCreateFolder={handleCreateFolder}
                 onSetFolder={handleSetFolder}
                 onDeleteFolder={handleDeleteFolder}
+                pinnedNav={sidebarNav.pinned}
+                moreNavOpen={sidebarNav.moreOpen}
+                onTogglePinNav={sidebarNav.onTogglePin}
+                onToggleMoreNav={sidebarNav.onToggleMore}
             />
 
             {movingCardShapeIds && (
@@ -501,6 +507,9 @@ export default function App() {
                     onClose={() => closePanel('settings')}
                     onToggleTheme={toggleTheme}
                     onOpenPanel={name => { closePanel('settings'); openPanel(name) }}
+                    pinnedNav={sidebarNav.pinned}
+                    onTogglePinNav={sidebarNav.onTogglePin}
+                    hasDesktop={!!toggleDesktop}
                 />
             )}
 

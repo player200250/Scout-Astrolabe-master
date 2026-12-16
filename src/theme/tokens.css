@@ -52,6 +52,33 @@
     --warn-bg: #fff7ed;
     --success-bg: #f8fff8;
 
+    /* ---- 數字徽章底（上面一律白字，對比都在 4.5 以上） ---- */
+    --badge-red: #dc2626;
+    --badge-orange: #c2410c;
+    --badge-gray: #64748b;
+
+    --folder-accent: #6d28d9;    /* 任務中心「依資料夾」：資料夾組的上邊框 */
+
+    /* ---- 任務中心：欄頭／截止日標籤（底、字）／拖曳時的欄底。對比都在 4.5 以上 ---- */
+    --due-overdue: #dc2626;
+    --due-overdue-tag-bg: #fee2e2;
+    --due-overdue-tag-text: #991b1b;
+    --due-overdue-drop: #fff5f5;
+    --due-today: #c2410c;
+    --due-today-tag-bg: #ffedd5;
+    --due-today-tag-text: #9a3412;
+    --due-today-drop: #fff7f0;
+    --due-week: #1d4ed8;
+    --due-week-tag-bg: #dbeafe;
+    --due-week-tag-text: #1e3a8a;
+    --due-week-drop: #eff6ff;
+    --due-later: #4b5563;
+    --due-later-tag-bg: #f1f5f9;
+    --due-later-tag-text: #334155;
+    --due-later-drop: #f5f5f5;
+    --due-none: #4b5563;
+    --due-none-drop: #fafafa;
+
     /* ---- 陰影 ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.06);
     --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
@@ -108,6 +135,31 @@
     --warn: #fdba74;
     --warn-bg: #431407;
     --success-bg: #1a2e1a;
+
+    --badge-red: #dc2626;
+    --badge-orange: #c2410c;
+    --badge-gray: #475569;
+
+    --folder-accent: #a78bfa;
+
+    --due-overdue: #f87171;
+    --due-overdue-tag-bg: #7f1d1d;
+    --due-overdue-tag-text: #fecaca;
+    --due-overdue-drop: rgba(248, 113, 113, 0.12);
+    --due-today: #fb923c;
+    --due-today-tag-bg: #7c2d12;
+    --due-today-tag-text: #fed7aa;
+    --due-today-drop: rgba(251, 146, 60, 0.12);
+    --due-week: #60a5fa;
+    --due-week-tag-bg: #1e3a8a;
+    --due-week-tag-text: #bfdbfe;
+    --due-week-drop: rgba(96, 165, 250, 0.12);
+    --due-later: #94a3b8;
+    --due-later-tag-bg: #334155;
+    --due-later-tag-text: #e2e8f0;
+    --due-later-drop: rgba(148, 163, 184, 0.12);
+    --due-none: #94a3b8;
+    --due-none-drop: rgba(148, 163, 184, 0.12);
 
     /* ---- 陰影（暗色需要更重才看得出層次） ---- */
     --shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.3);

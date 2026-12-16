@@ -17,7 +17,7 @@ function mockApi(initial: AppSettings) {
     return { api, push: (s: AppSettings) => push?.(s) }
 }
 const box = (label: string) => screen.getByText(label).closest('label')!.querySelector('input') as HTMLInputElement
-const props = { onClose: vi.fn(), onToggleTheme: vi.fn(), onOpenPanel: vi.fn() }
+const props = { onClose: vi.fn(), onToggleTheme: vi.fn(), onOpenPanel: vi.fn(), pinnedNav: ['home' as const], onTogglePinNav: vi.fn(), hasDesktop: true }
 const goto = (cat: string) => fireEvent.click(screen.getByRole('button', { name: cat }))
 
 describe('SettingsPanel', () => {
@@ -25,10 +25,10 @@ describe('SettingsPanel', () => {
         mockApi({ minimizeToTray: true, openAtLogin: false, mcpEnabled: false })
         render(<SettingsPanel {...props} />)
         await act(async () => {})
-        expect(screen.getByRole('heading').textContent).toBe('外觀')
+        expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('外觀')
         expect(screen.queryByText('關閉視窗時最小化到托盤')).toBeNull()
         goto('資料')
-        expect(screen.getByRole('heading').textContent).toBe('資料')
+        expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('資料')
         expect(screen.getByText('資料安全中心')).toBeTruthy()
         goto('外觀')
         const label = screen.getByText('深色模式').closest('label')!
@@ -73,5 +73,19 @@ describe('SettingsPanel', () => {
         expect(screen.queryByText('允許 Claude Code 連線')).toBeNull()
         goto('番茄鐘')
         expect(screen.getByText('提示音')).toBeTruthy()
+    })
+
+    it('外觀：側邊欄常駐項目 9 個勾選框跟現況一致，勾了會回報；沒有 Scout Desktop 就 8 個', () => {
+        const onTogglePinNav = vi.fn()
+        const boxes = () => screen.getAllByRole('checkbox') as HTMLInputElement[]
+        render(<SettingsPanel {...props} pinnedNav={['home', 'trash']} onTogglePinNav={onTogglePinNav} />)
+        expect(boxes()).toHaveLength(9)
+        expect(boxes().filter(b => b.checked)).toHaveLength(2)
+        fireEvent.click(box('知識圖譜'))
+        expect(onTogglePinNav).toHaveBeenCalledWith('knowledgeGraph')
+        cleanup()
+        render(<SettingsPanel {...props} hasDesktop={false} />)
+        expect(boxes()).toHaveLength(8)
+        expect(screen.queryByText('Scout Desktop')).toBeNull()
     })
 })

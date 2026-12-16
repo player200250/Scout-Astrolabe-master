@@ -47,6 +47,32 @@ export const T = {
     warnBg: 'var(--warn-bg)',
     successBg: 'var(--success-bg)',
 
+    // 數字徽章底（白字）
+    badgeRed: 'var(--badge-red)',
+    badgeOrange: 'var(--badge-orange)',
+    badgeGray: 'var(--badge-gray)',
+    folderAccent: 'var(--folder-accent)',
+
+    // 任務中心時間分組
+    dueOverdue: 'var(--due-overdue)',
+    dueOverdueTagBg: 'var(--due-overdue-tag-bg)',
+    dueOverdueTagText: 'var(--due-overdue-tag-text)',
+    dueOverdueDrop: 'var(--due-overdue-drop)',
+    dueToday: 'var(--due-today)',
+    dueTodayTagBg: 'var(--due-today-tag-bg)',
+    dueTodayTagText: 'var(--due-today-tag-text)',
+    dueTodayDrop: 'var(--due-today-drop)',
+    dueWeek: 'var(--due-week)',
+    dueWeekTagBg: 'var(--due-week-tag-bg)',
+    dueWeekTagText: 'var(--due-week-tag-text)',
+    dueWeekDrop: 'var(--due-week-drop)',
+    dueLater: 'var(--due-later)',
+    dueLaterTagBg: 'var(--due-later-tag-bg)',
+    dueLaterTagText: 'var(--due-later-tag-text)',
+    dueLaterDrop: 'var(--due-later-drop)',
+    dueNone: 'var(--due-none)',
+    dueNoneDrop: 'var(--due-none-drop)',
+
     // 陰影
     shadowHairline: 'var(--shadow-hairline)',
     shadowSm: 'var(--shadow-sm)',

@@ -10,6 +10,9 @@ import { saveBoardAsTemplate } from '../db'
 import type { PanelName } from '../hooks/usePanelState'
 import { isRasterThumbnail } from '../utils/boardDb'
 import { SidebarFooter } from './SidebarFooter'
+import { SidebarNav, type SidebarNavItem } from './SidebarNav'
+import { SectionLabel } from './SidebarSectionLabel'
+import type { NavId } from '../utils/sidebarNav'
 import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, INBOX_BOARD_ID, Z_MODAL_BACKDROP, Z_MODAL, Z_CLICK_AWAY } from '../constants'
 import { T } from '../theme/tokens'
 import { promptName } from '../utils/promptName'
@@ -20,39 +23,6 @@ import { Icon, type IconName } from './ui/icons'
 import type { PomodoroNavNote } from '../utils/pomodoro'
 import { pickRecentBoards } from '../utils/recentBoards'
 import { countStagedCached } from '../utils/staging'
-
-interface NavItemDef {
-    icon: IconName
-    label: string
-    title: string
-    onClick: () => void
-    isActive: boolean
-    badge?: { count: number; color: string }
-    /**
-     * 徽章放不下的短文字（目前只有番茄鐘的「專注 24:31」）。
-     * 不塞進 badge 是因為 badge.count 是數字，把「剩幾分鐘」顯示成計數會被讀成「有幾件事」。
-     */
-    note?: { text: string; color: string }
-}
-
-/**
- * A5(b)：側欄的兩個「區段」標題（功能／白板）。
- *
- * 與群組標題（最近使用／釘選／資料夾／未分類，見 CollapsibleHeader）刻意分成兩級：
- * 區段標題較大、較深、無收合箭頭；群組標題維持 10px muted。
- * 兩者若同樣式，堆在一起會讀成同一層，反而更難分辨「功能區」與「白板清單」。
- *
- * 不做成可收合：功能區收起來就沒有導覽入口了，而白板清單是側欄存在的理由。
- */
-function SectionLabel({ children }: { children: React.ReactNode }) {
-    return (
-        <div style={{
-            fontSize: 11, fontWeight: 700, letterSpacing: '0.5px',
-            color: 'var(--text-secondary)',
-            padding: '8px 10px 4px', userSelect: 'none', flexShrink: 0,
-        }}>{children}</div>
-    )
-}
 
 interface BoardTabBarProps {
     boards: BoardRecord[]
@@ -84,6 +54,11 @@ interface BoardTabBarProps {
     onCreateFolder: (name: string) => void
     onSetFolder: (boardId: string, folderId: string | null) => void
     onDeleteFolder: (folderId: string) => void
+    /** 功能區常駐項目與「更多」的開合（見 useSidebarNav；設定頁共用） */
+    pinnedNav: NavId[]
+    moreNavOpen: boolean
+    onTogglePinNav: (id: NavId) => void
+    onToggleMoreNav: () => void
 }
 
 function SortableBoardItem({ id, children }: { id: string; children: React.ReactNode }) {
@@ -107,7 +82,7 @@ function SortableBoardItem({ id, children }: { id: string; children: React.React
     )
 }
 
-export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, onDelete, onOpenPanel, onSetJournal, navigationStack, onBack, collapsed, onToggleCollapse, onSetStatus, onGoToInbox,  onToggleTheme, onReorderBoards, inboxCardCount, overdueCount, todayCount, pomodoroNote, desktopOpen, onToggleDesktop, activePanel, trashCount, onCreateFolder, onSetFolder, onDeleteFolder }: BoardTabBarProps) {
+export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, onDelete, onOpenPanel, onSetJournal, navigationStack, onBack, collapsed, onToggleCollapse, onSetStatus, onGoToInbox,  onToggleTheme, onReorderBoards, inboxCardCount, overdueCount, todayCount, pomodoroNote, desktopOpen, onToggleDesktop, activePanel, trashCount, onCreateFolder, onSetFolder, onDeleteFolder, pinnedNav, moreNavOpen, onTogglePinNav, onToggleMoreNav }: BoardTabBarProps) {
     const [hoveredId, setHoveredId] = useState<string | null>(null)
     const [renamingId, setRenamingId] = useState<string | null>(null)
     const [contextMenu, setContextMenu] = useState<{ boardId: string; y: number } | null>(null)
@@ -222,91 +197,24 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                 {/* 功能導覽區 */}
                 {(() => {
                     const hBoard = boards.find(b => b.isHome)
-                    const navItems: NavItemDef[] = [
-                        { icon: 'home', label: '主頁', title: '主頁', onClick: () => { if (hBoard) onSwitch(hBoard.id) }, isActive: hBoard ? activeBoardId === hBoard.id : false },
-                        { icon: 'inbox', label: '收件匣', title: '收件匣 (Ctrl+Shift+I)', onClick: onGoToInbox, isActive: activeBoardId === INBOX_BOARD_ID, badge: inboxCardCount > 0 ? { count: inboxCardCount, color: '#ef4444' } : undefined },
-                        { icon: 'cardLibrary', label: '卡片庫', title: '卡片庫 (Ctrl+Shift+L)', onClick: () => onOpenPanel('cardLibrary'), isActive: activePanel === 'cardLibrary' },
-                        { icon: 'taskCenter', label: '任務中心', title: '任務中心', onClick: () => onOpenPanel('taskCenter'), isActive: activePanel === 'taskCenter', badge: (overdueCount > 0 || todayCount > 0) ? { count: overdueCount > 0 ? overdueCount : todayCount, color: overdueCount > 0 ? '#ef4444' : '#f97316' } : undefined },
-                        { icon: 'reviewCenter', label: '復盤中心', title: '復盤中心 (Ctrl+Shift+C)', onClick: () => onOpenPanel('reviewCenter'), isActive: activePanel === 'reviewCenter' },
-                        { icon: 'knowledgeGraph', label: '知識圖譜', title: '知識圖譜 (Ctrl+Shift+G)', onClick: () => onOpenPanel('knowledgeGraph'), isActive: activePanel === 'knowledgeGraph' },
-                        { icon: 'pomodoro', label: '番茄鐘', title: pomodoroNote?.title ?? '番茄鐘', onClick: () => onOpenPanel('pomodoro'), isActive: activePanel === 'pomodoro', note: pomodoroNote ? { text: pomodoroNote.text, color: pomodoroNote.color } : undefined },
-                        ...(onToggleDesktop ? [{ icon: 'desktopWidget', label: 'Scout Desktop', title: (desktopOpen ? '關閉' : '開啟') + ' Scout Desktop (Ctrl+Alt+D)', onClick: onToggleDesktop, isActive: !!desktopOpen } satisfies NavItemDef] : []),
-                        { icon: 'trash', label: '垃圾桶', title: '垃圾桶 (Ctrl+Shift+T)', onClick: () => onOpenPanel('trash'), isActive: false, badge: (trashCount ?? 0) > 0 ? { count: trashCount!, color: '#94a3b8' } : undefined },
+                    const navItems: SidebarNavItem[] = [
+                        { id: 'home', icon: 'home', label: '主頁', title: '主頁', onClick: () => { if (hBoard) onSwitch(hBoard.id) }, isActive: hBoard ? activeBoardId === hBoard.id : false },
+                        { id: 'inbox', icon: 'inbox', label: '收件匣', title: '收件匣 (Ctrl+Shift+I)', onClick: onGoToInbox, isActive: activeBoardId === INBOX_BOARD_ID, badge: inboxCardCount > 0 ? { count: inboxCardCount, tone: 'red' } : undefined },
+                        { id: 'cardLibrary', icon: 'cardLibrary', label: '卡片庫', title: '卡片庫 (Ctrl+Shift+L)', onClick: () => onOpenPanel('cardLibrary'), isActive: activePanel === 'cardLibrary' },
+                        { id: 'taskCenter', icon: 'taskCenter', label: '任務中心', title: '任務中心', onClick: () => onOpenPanel('taskCenter'), isActive: activePanel === 'taskCenter', badge: overdueCount > 0 ? { count: overdueCount, tone: 'red' } : todayCount > 0 ? { count: todayCount, tone: 'orange' } : undefined },
+                        { id: 'reviewCenter', icon: 'reviewCenter', label: '復盤中心', title: '復盤中心 (Ctrl+Shift+C)', onClick: () => onOpenPanel('reviewCenter'), isActive: activePanel === 'reviewCenter' },
+                        { id: 'knowledgeGraph', icon: 'knowledgeGraph', label: '知識圖譜', title: '知識圖譜 (Ctrl+Shift+G)', onClick: () => onOpenPanel('knowledgeGraph'), isActive: activePanel === 'knowledgeGraph' },
+                        { id: 'pomodoro', icon: 'pomodoro', label: '番茄鐘', title: pomodoroNote?.title ?? '番茄鐘', onClick: () => onOpenPanel('pomodoro'), isActive: activePanel === 'pomodoro', note: pomodoroNote?.text, notePaused: pomodoroNote?.paused },
+                        ...(onToggleDesktop ? [{ id: 'desktop', icon: 'desktopWidget', label: 'Scout Desktop', title: (desktopOpen ? '關閉' : '開啟') + ' Scout Desktop (Ctrl+Alt+D)', onClick: onToggleDesktop, isActive: !!desktopOpen } satisfies SidebarNavItem] : []),
+                        { id: 'trash', icon: 'trash', label: '垃圾桶', title: '垃圾桶 (Ctrl+Shift+T)', onClick: () => onOpenPanel('trash'), isActive: false, badge: (trashCount ?? 0) > 0 ? { count: trashCount!, tone: 'gray' } : undefined },
                     ]
-                    if (collapsed) {
-                        return (
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '6px 0', borderBottom: '1px solid var(--border-light)', flexShrink: 0 }}>
-                                {navItems.map(item => (
-                                    <div key={item.label} style={{ position: 'relative' }}>
-                                        <button
-                                            onClick={item.onClick}
-                                            title={item.title}
-                                            style={{
-                                                width: 28, height: 28, borderRadius: 7,
-                                                border: item.isActive ? '2px solid #2563eb' : '1.5px solid transparent',
-                                                background: item.isActive ? (T.accentBg) : 'transparent',
-                                                cursor: 'pointer',
-                                                color: item.isActive ? '#2563eb' : 'var(--text-secondary)',
-                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                padding: 0,
-                                            }}
-                                            onMouseEnter={e => { if (!item.isActive) e.currentTarget.style.background = hoverBg }}
-                                            onMouseLeave={e => { e.currentTarget.style.background = item.isActive ? (T.accentBg) : 'transparent' }}
-                                        >
-                                            <Icon name={item.icon} size="md" />
-                                        </button>
-                                        {item.badge && (
-                                            <span style={{ position: 'absolute', top: 0, right: 0, background: item.badge.color, color: 'white', fontSize: 8, fontWeight: 700, borderRadius: 999, minWidth: 12, height: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 2px', lineHeight: 1, border: '1.5px solid var(--bg-sidebar)', pointerEvents: 'none' }}>
-                                                {item.badge.count > 99 ? '99+' : item.badge.count}
-                                            </span>
-                                        )}
-                                        {/* 收合時放不下「專注 24:31」，改用一個點表示狀態（顏色同展開時：專注藍／休息綠／暫停灰） */}
-                                        {!item.badge && item.note && (
-                                            <span style={{ position: 'absolute', top: 1, right: 1, width: 7, height: 7, borderRadius: 999, background: item.note.color, border: '1.5px solid var(--bg-sidebar)', pointerEvents: 'none' }} />
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        )
-                    }
                     return (
-                        <div style={{ flexShrink: 0, borderBottom: '1px solid var(--border-light)', paddingBottom: 4 }}>
-                            <SectionLabel>功能</SectionLabel>
-                            {navItems.map(item => (
-                                <button
-                                    key={item.label}
-                                    onClick={item.onClick}
-                                    title={item.title}
-                                    style={{
-                                        width: '100%', height: 32,
-                                        display: 'flex', alignItems: 'center', gap: 0,
-                                        padding: 0,
-                                        border: 'none', borderLeft: `2.5px solid ${item.isActive ? '#2563eb' : 'transparent'}`,
-                                        background: item.isActive ? (T.accentBg) : 'transparent',
-                                        cursor: 'pointer', textAlign: 'left',
-                                        transition: 'background 0.1s', flexShrink: 0,
-                                    }}
-                                    onMouseEnter={e => { if (!item.isActive) e.currentTarget.style.background = hoverBg }}
-                                    onMouseLeave={e => { if (!item.isActive) e.currentTarget.style.background = 'transparent' }}
-                                >
-                                    <span style={{ width: 36, display: 'flex', justifyContent: 'center', flexShrink: 0, color: item.isActive ? '#2563eb' : 'var(--text-muted)' }}>
-                                        <Icon name={item.icon} size="md" />
-                                    </span>
-                                    <span style={{ fontSize: 13, fontWeight: item.isActive ? 600 : 400, color: item.isActive ? '#2563eb' : 'var(--text-secondary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
-                                    {item.badge && (
-                                        <span style={{ marginRight: 10, background: item.badge.color, color: 'white', fontSize: 10, fontWeight: 700, borderRadius: 999, padding: '1px 5px', minWidth: 16, textAlign: 'center', lineHeight: '16px', flexShrink: 0 }}>
-                                            {item.badge.count > 99 ? '99+' : item.badge.count}
-                                        </span>
-                                    )}
-                                    {!item.badge && item.note && (
-                                        // 等寬數字，否則秒數跳動時整排字會左右抖
-                                        <span style={{ marginRight: 10, fontSize: 11, color: item.note.color, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                                            {item.note.text}
-                                        </span>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
+                        <SidebarNav
+                            items={navItems} collapsed={collapsed} sidebarWidth={sidebarWidth}
+                            pinned={pinnedNav} moreOpen={moreNavOpen}
+                            onTogglePin={onTogglePinNav} onToggleMore={onToggleMoreNav}
+                            onCustomize={() => onOpenPanel('settings')}
+                        />
                     )
                 })()}
 
@@ -320,10 +228,10 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                 const isLast = idx === navigationStack.length - 1
                                 return (
                                     <React.Fragment key={boardId}>
-                                        {idx > 0 && <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>›</span>}
+                                        {idx > 0 && <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>›</span>}
                                         <span
                                             onClick={() => !isLast && onSwitch(boardId)}
-                                            style={{ fontSize: 11, cursor: isLast ? 'default' : 'pointer', color: isLast ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isLast ? 600 : 400 }}
+                                            style={{ fontSize: 13, cursor: isLast ? 'default' : 'pointer', color: isLast ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isLast ? 600 : 400 }}
                                         >{b.name}</span>
                                     </React.Fragment>
                                 )
@@ -331,7 +239,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                         </div>
                         <button
                             onClick={onBack}
-                            style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0' }}
+                            style={{ fontSize: 13, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0' }}
                         >← 返回</button>
                     </div>
                 )}
@@ -377,7 +285,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                 style={{
                                     position: 'relative', borderRadius: 7,
                                     background: isActive ? 'rgba(37,99,235,0.1)' : isHovered ? hoverBg : 'transparent',
-                                    cursor: 'pointer', height: 32,
+                                    cursor: 'pointer', height: 34,
                                     display: 'flex', alignItems: 'center', gap: 7,
                                     padding: '0 6px 0 8px',
                                     transition: 'background 0.1s',
@@ -405,13 +313,13 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                         value={board.name}
                                         onCommit={v => commitRename(board.id, v)}
                                         onCancel={() => setRenamingId(null)}
-                                        style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 12, padding: '1px 0', minWidth: 0 }}
+                                        style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 14, padding: '1px 0', minWidth: 0 }}
                                     />
                                 ) : (
                                     <span
                                         onDoubleClick={e => { e.stopPropagation(); startRename(board) }}
                                         style={{
-                                            flex: 1, fontSize: 12.5,
+                                            flex: 1, fontSize: 14,
                                             color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                                             fontWeight: isActive ? 600 : 400,
                                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -426,7 +334,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                         {!board.isInbox && (() => {
                                             const staged = countStagedCached(board.snapshot)
                                             return staged > 0 && (
-                                                <span title={`暫存區有 ${staged} 張卡片還沒排上白板`} style={{ flexShrink: 0, marginLeft: 'auto', fontSize: 11, color: T.accent, fontWeight: 400 }}>暫存 {staged}</span>
+                                                <span title={`暫存區有 ${staged} 張卡片還沒排上白板`} style={{ flexShrink: 0, marginLeft: 'auto', fontSize: 13, color: T.accent, fontWeight: 400 }}>暫存 {staged}</span>
                                             )
                                         })()}
                                         {board.isInbox && inboxCardCount > 0 && (
@@ -470,7 +378,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                         >
                             <span style={{ fontSize: 8, color: 'var(--text-muted)', transition: 'transform 0.15s', transform: open ? 'rotate(90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▶</span>
                             {icon && <Icon name={icon} style={{ width: 12, height: 12 }} />}
-                            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none' }}>{label}</span>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none' }}>{label}</span>
                         </button>
                     )
 
@@ -567,12 +475,12 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                                             value={folder.name}
                                                             onCommit={v => commitRename(folder.id, v)}
                                                             onCancel={() => setRenamingId(null)}
-                                                            style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 10, padding: '1px 0', fontWeight: 700, letterSpacing: '0.7px', textTransform: 'uppercase' }}
+                                                            style={{ flex: 1, border: 'none', borderBottom: `1px solid ${T.borderMid}`, fontSize: 13, padding: '1px 0', fontWeight: 700, letterSpacing: '0.7px', textTransform: 'uppercase' }}
                                                         />
                                                     ) : (
                                                         <span
                                                             onDoubleClick={e => { e.stopPropagation(); setRenamingId(folder.id) }}
-                                                            style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                                            style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.7px', textTransform: 'uppercase', userSelect: 'none', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                                                         >
                                                             {folder.name}{folderBoards.length > 0 ? ` (${folderBoards.length})` : ''}
                                                         </span>
@@ -619,12 +527,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                     )
                 })()}
 
-                {!collapsed && (
-                    <SidebarFooter
-                        onOpenPanel={onOpenPanel}
-                        onToggleTheme={onToggleTheme}
-                    />
-                )}
+                <SidebarFooter onOpenPanel={onOpenPanel} onToggleTheme={onToggleTheme} collapsed={collapsed} />
             </div>
 
             {/* 右鍵選單 */}

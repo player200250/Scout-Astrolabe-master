@@ -2,11 +2,13 @@
 //
 // 原本是右側 360px 抽屜＋分頁；改成全螢幕後五個時間分組直接攤成五欄，分頁就不需要了。
 // 「無截止日」是第五欄，預設收成窄條（項目多又不急），點開才展開、會記住；已完成預設藏起來。
-import { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react'
+// 右上可切「依資料夾」：一組一欄（分組見 utils/taskFolders）；左邊資料夾清單兩種模式都能篩選。
+import { useState, useEffect, useMemo, useRef, useLayoutEffect, type CSSProperties, type ReactNode } from 'react'
 import type { BoardRecord } from '../db'
 import { getTodayStr, getWeekLaterStr, formatDueDate } from '../utils/date'
 import { scanBoards, type TaskItem } from '../utils/todoScan'
 import { GROUP_ORDER, getGroupKey, groupTasks, dropTargetDate, type GroupKey } from '../utils/taskCenterBoard'
+import { groupKeyByBoard, listTaskGroups, folderColumns, countMatches, type TaskFolderColumn, type TaskFolderGroup } from '../utils/taskFolders'
 
 import { FullscreenPanel } from './ui/FullscreenPanel'
 import { T } from '../theme/tokens'
@@ -24,13 +26,21 @@ function readNoDueCollapsed(): boolean {
     try { return localStorage.getItem(NODUE_COLLAPSED_KEY) !== 'false' } catch { return true }
 }
 
+const VIEW_KEY = 'taskcenter-view'
+const RAIL_COLLAPSED_KEY = 'taskcenter-rail-collapsed'
+type TaskView = 'time' | 'folder'
+
+const readKey = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const writeKey = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* empty */ } }
+
 // 五個分組是同一條時間軸上的刻度，圖示走同一族（Alarm→Calendar*→Inbox）。
-const GROUP_CONFIG: Record<GroupKey, { icon: IconName; label: string; color: string; bg: string }> = {
-    overdue:   { icon: 'dueOverdue', label: '已逾期',   color: '#ff4d4f', bg: '#fff5f5' },
-    today:     { icon: 'dueToday',   label: '今天',     color: '#e67e00', bg: '#fff7f0' },
-    week:      { icon: 'dueWeek',    label: '7 天內',   color: '#3b82f6', bg: '#eff6ff' },
-    later:     { icon: 'dueLater',   label: '之後',     color: '#888',    bg: '#f5f5f5' },
-    noduedate: { icon: 'dueNone',    label: '無截止日', color: '#aaa',    bg: '#fafafa' },
+const GROUP_CONFIG: Record<GroupKey, { icon: IconName; label: string; color: string; tagBg: string; tagText: string; drop: string }> = {
+    overdue:   { icon: 'dueOverdue', label: '已逾期',   color: T.dueOverdue, tagBg: T.dueOverdueTagBg, tagText: T.dueOverdueTagText, drop: T.dueOverdueDrop },
+    today:     { icon: 'dueToday',   label: '今天',     color: T.dueToday,   tagBg: T.dueTodayTagBg,   tagText: T.dueTodayTagText,   drop: T.dueTodayDrop },
+    week:      { icon: 'dueWeek',    label: '7 天內',   color: T.dueWeek,    tagBg: T.dueWeekTagBg,    tagText: T.dueWeekTagText,    drop: T.dueWeekDrop },
+    later:     { icon: 'dueLater',   label: '之後',     color: T.dueLater,   tagBg: T.dueLaterTagBg,   tagText: T.dueLaterTagText,   drop: T.dueLaterDrop },
+    // 無截止日沒有標籤，標籤色只是補齊型別
+    noduedate: { icon: 'dueNone',    label: '無截止日', color: T.dueNone,    tagBg: T.dueLaterTagBg,   tagText: T.dueLaterTagText,   drop: T.dueNoneDrop },
 }
 
 interface TaskCardProps {
@@ -45,9 +55,11 @@ interface TaskCardProps {
     onDragStart?: (item: TaskItem) => void
     onDragEnd?: () => void
     isDragging?: boolean
+    /** 欄名就是這塊白板時不重複顯示白板標籤 */
+    hideBoard?: boolean
 }
 
-export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
+export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, onDragStart, onDragEnd, isDragging, hideBoard }: TaskCardProps) {
     const config = GROUP_CONFIG[getGroupKey(item.dueDate || undefined, todayStr, weekStr)]
     // 長文字：兩行截斷時才出現「展開」；只展開這一項，不跳白板
     const textRef = useRef<HTMLDivElement>(null)
@@ -92,14 +104,14 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                     width: 14, height: 14, borderRadius: 3,
                     border: `1.5px solid ${item.checked ? '#bbb' : '#d0d0d0'}`,
                     background: item.checked ? '#bbb' : 'transparent',
-                    flexShrink: 0, marginTop: 2,
+                    flexShrink: 0, marginTop: 3,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                     {item.checked && <span style={{ color: 'white', display: 'flex' }}><Icon name="check" /></span>}
                 </div>
                 {/* 最多兩行：欄窄，只放一行常看不出是哪一項。被截斷時下方有「展開」 */}
                 <div ref={textRef} data-testid="task-text" style={{
-                    flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45,
+                    flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.45,
                     color: item.checked ? '#aaa' : T.textPrimary,
                     textDecoration: item.checked ? 'line-through' : 'none',
                     ...(expanded ? {} : {
@@ -112,28 +124,26 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                 </div>
                 {item.dueDate && (
                     <span style={{
-                        fontSize: 10, fontWeight: 500,
-                        color: config.color, background: config.bg,
-                        borderRadius: 4, padding: '2px 6px', flexShrink: 0,
-                        border: `1px solid ${config.color}22`, whiteSpace: 'nowrap',
+                        fontSize: 13, fontWeight: 500,
+                        color: config.tagText, background: config.tagBg,
+                        borderRadius: 5, padding: '1px 7px', flexShrink: 0, whiteSpace: 'nowrap',
                     }}>
                         {formatDueDate(item.dueDate, todayStr)}
                     </span>
                 )}
             </div>
-            <div style={{ fontSize: 11, color: T.textMuted, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
-                <span
+            <div style={{ fontSize: 13, color: T.textMuted, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
+                {!hideBoard && <span
                     title={item.boardName}
                     style={{
                         minWidth: 0, flexShrink: 1,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                        fontSize: 10, lineHeight: 1.5,
+                        fontSize: 13, lineHeight: 1.5, maxWidth: 150,
                         color: T.accent, background: T.accentBg,
                         border: `1px solid ${T.accentBorder}`,
                         borderRadius: 4, padding: '1px 6px',
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
                     }}
-                ><Icon name="cardBoard" />{item.boardName}</span>
+                >{item.boardName}</span>}
                 {item.focusCount > 0 && (
                     <span title={`跑完 ${item.focusCount} 個番茄`} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                         <Icon name="pomodoro" />{item.focusCount}
@@ -144,8 +154,8 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                     <button
                         onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
                         style={{
-                            fontSize: 11, color: T.textMuted, background: 'none',
-                            border: 'none', padding: '2px 4px', cursor: 'pointer', flexShrink: 0,
+                            fontSize: 13, height: 26, color: T.textMuted, background: 'none',
+                            border: 'none', padding: '0 2px', cursor: 'pointer', flexShrink: 0,
                         }}
                     >{expanded ? '收起' : '展開'}</button>
                 )}
@@ -154,12 +164,11 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                         title="暫緩：先收起來，之後在週回顧「將來／也許」再看"
                         onClick={e => { e.stopPropagation(); onPause(item) }}
                         style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 3,
-                            fontSize: 11, color: T.textSecondary, background: 'transparent',
+                            height: 26, fontSize: 13, color: T.textSecondary, background: 'transparent',
                             border: `1px solid ${T.borderLight}`, borderRadius: 6,
-                            padding: '2px 7px', cursor: 'pointer', flexShrink: 0,
+                            padding: '0 9px', cursor: 'pointer', flexShrink: 0,
                         }}
-                    ><Icon name="pause" />暫緩</button>
+                    >暫緩</button>
                 )}
                 {onFocus && !item.checked && (
                     // 常駐：原本只在 hover 時出現，驗收發現要先捲動才叫得出來。
@@ -167,12 +176,11 @@ export function TaskCard({ item, todayStr, weekStr, onJump, onFocus, onPause, on
                         title="綁這項開始專注"
                         onClick={e => { e.stopPropagation(); onFocus(item) }}
                         style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 3,
-                            fontSize: 11, color: T.accent, background: T.accentBg,
+                            height: 26, fontSize: 13, color: T.accent, background: T.accentBg,
                             border: `1px solid ${T.accentBorder}`, borderRadius: 6,
-                            padding: '2px 7px', cursor: 'pointer', flexShrink: 0,
+                            padding: '0 9px', cursor: 'pointer', flexShrink: 0,
                         }}
-                    ><Icon name="pomodoro" />專注</button>
+                    >專注</button>
                 )}
             </div>
         </div>
@@ -209,15 +217,15 @@ function PausedDrawer({ items, open, onToggle, onJump, onResume }: {
                             <span
                                 title={item.todoText}
                                 onClick={() => onJump(item.boardId, item.shapeId, item.x, item.y)}
-                                style={{ flex: 1, minWidth: 0, fontSize: 13, color: T.textSecondary, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                style={{ flex: 1, minWidth: 0, fontSize: 14, color: T.textSecondary, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                             >⏸ {item.todoText}</span>
-                            <span style={{ fontSize: 11, color: T.textMuted, flexShrink: 0, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.boardName}</span>
+                            <span style={{ fontSize: 13, color: T.textMuted, flexShrink: 0, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.boardName}</span>
                             {onResume && (
                                 <button
                                     onClick={() => onResume(item)}
                                     style={{
                                         display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0,
-                                        fontSize: 12, color: T.accent, background: T.accentBg,
+                                        fontSize: 13, color: T.accent, background: T.accentBg,
                                         border: `1px solid ${T.accentBorder}`, borderRadius: 6,
                                         padding: '2px 8px', cursor: 'pointer',
                                     }}
@@ -246,6 +254,151 @@ interface TaskCenterProps {
 
 const itemKey = (t: TaskItem) => `${t.boardId}_${t.shapeId}_${t.todoId}`
 
+/** 右上「依時間｜依資料夾」 */
+function ViewSwitch({ view, onChange }: { view: TaskView; onChange: (v: TaskView) => void }) {
+    return (
+        <div role="group" aria-label="排列方式" style={{ display: 'flex', padding: 2, border: `1px solid ${T.borderMid}`, borderRadius: 9, background: T.bgApp, flexShrink: 0 }}>
+            {([['time', '依時間'], ['folder', '依資料夾']] as const).map(([v, label]) => {
+                const on = view === v
+                return (
+                    <button
+                        key={v} onClick={() => onChange(v)} aria-pressed={on}
+                        style={{
+                            height: 30, padding: '0 14px', border: 'none', borderRadius: 7, cursor: 'pointer',
+                            fontSize: 13, whiteSpace: 'nowrap', fontWeight: on ? 700 : 400,
+                            // 固定藍底白字（對比 5.2）：深色的 accent 太淺，白字看不清
+                            background: on ? '#2563eb' : 'transparent', color: on ? '#fff' : T.textPrimary,
+                        }}
+                    >{label}</button>
+                )
+            })}
+        </div>
+    )
+}
+
+/** 左邊資料夾清單：點了篩選，兩種模式都有效；可收成 44px 細條 */
+function FolderRail({ groups, total, matches, selected, onSelect, collapsed, onToggle }: {
+    groups: TaskFolderGroup[]
+    total: number
+    /** 搜尋中：各組符合的數量（數字改成符合數，0 的變淡）；沒搜尋＝null */
+    matches: Map<string, number> | null
+    selected: TaskFolderGroup | null
+    onSelect: (key: string | null) => void
+    collapsed: boolean
+    onToggle: () => void
+}) {
+    const shell: CSSProperties = {
+        flex: `0 0 ${collapsed ? COLLAPSED_WIDTH : 200}px`, boxSizing: 'border-box',
+        background: T.bgSidebar, borderRight: `1px solid ${T.borderLight}`, overflowY: 'auto',
+    }
+    if (collapsed) {
+        return (
+            <nav aria-label="資料夾" style={shell}>
+                <button
+                    onClick={onToggle} title="展開資料夾清單"
+                    style={{
+                        width: '100%', height: '100%', border: 'none', background: 'transparent', cursor: 'pointer',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '14px 0 0',
+                        color: T.textSecondary, fontSize: 13,
+                    }}
+                >
+                    <span style={{ fontSize: 15 }}>›</span>
+                    <span style={{ writingMode: 'vertical-rl', letterSpacing: 2 }}>資料夾</span>
+                    <span style={{ writingMode: 'vertical-rl', letterSpacing: 1, color: T.accent, fontWeight: 700 }}>{selected?.name ?? '全部'}</span>
+                </button>
+            </nav>
+        )
+    }
+    const row = (key: string | null, name: string, count: number) => {
+        const on = (selected?.key ?? null) === key
+        const n = !matches ? count
+            : key === null ? [...matches.values()].reduce((a, b) => a + b, 0)
+            : matches.get(key) ?? 0
+        return (
+            <button
+                key={key ?? 'all'} onClick={() => onSelect(key)} title={name} aria-pressed={on}
+                style={{
+                    width: '100%', height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 0 9px',
+                    border: 'none', borderLeft: `3px solid ${on ? T.accent : 'transparent'}`, cursor: 'pointer', textAlign: 'left',
+                    background: on ? T.accentBg : 'transparent', color: on ? T.accent : T.textPrimary,
+                    fontSize: 14, fontWeight: on ? 700 : 400, opacity: matches && n === 0 ? 0.45 : 1,
+                }}
+                onMouseEnter={e => { if (!on) e.currentTarget.style.background = T.bgHover }}
+                onMouseLeave={e => { e.currentTarget.style.background = on ? T.accentBg : 'transparent' }}
+            >
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                <span style={{ fontSize: 13, color: on ? T.accent : T.textSecondary }}>{n}</span>
+            </button>
+        )
+    }
+    const section = (title: string, list: TaskFolderGroup[]) => list.length > 0 && (<>
+        <div style={{ fontSize: 13, color: T.textSecondary, padding: '12px 12px 4px' }}>{title}</div>
+        {list.map(g => row(g.key, g.name, g.count))}
+    </>)
+    return (
+        <nav aria-label="資料夾" style={shell}>
+            <div style={{ display: 'flex', alignItems: 'center', padding: '12px 8px 6px 12px' }}>
+                <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: T.textSecondary }}>資料夾</span>
+                <button
+                    onClick={onToggle} title="收合資料夾清單"
+                    style={{
+                        width: 28, height: 28, borderRadius: 6, border: `1px solid ${T.borderLight}`, padding: 0,
+                        background: 'transparent', color: T.textSecondary, fontSize: 15, cursor: 'pointer',
+                    }}
+                >‹</button>
+            </div>
+            {row(null, '全部', total)}
+            {section('資料夾', groups.filter(g => g.isFolder))}
+            {section('沒有資料夾的白板', groups.filter(g => !g.isFolder))}
+            <p style={{ margin: '14px 12px 12px', fontSize: 13, lineHeight: 1.6, color: T.textSecondary }}>
+                白板放在哪個資料夾，待辦就歸哪組；沒有資料夾的白板各自一組。
+            </p>
+        </nav>
+    )
+}
+
+/** 依資料夾的一欄：有日期的列出來，沒日期的收在欄底（開合與「無截止日」窄條共用）。不能拖曳改期。 */
+function FolderColumn({ column, noDueCollapsed, onToggleNoDue, renderCard }: {
+    column: TaskFolderColumn
+    noDueCollapsed: boolean
+    onToggleNoDue: () => void
+    renderCard: (item: TaskItem, hideBoard: boolean) => ReactNode
+}) {
+    const { group, dated, undated, done } = column
+    const items = noDueCollapsed ? dated : [...dated, ...undated]
+    return (
+        <section data-testid={`group-${group.key}`} style={{
+            flex: `1 0 ${COLUMN_MIN_WIDTH}px`, minWidth: COLUMN_MIN_WIDTH, minHeight: 0,
+            display: 'flex', flexDirection: 'column', background: T.bgSidebar, borderRadius: 10,
+            border: `1px solid ${T.borderLight}`,
+            borderTop: `3px solid ${group.isFolder ? T.folderAccent : T.borderMid}`,
+        }}>
+            <header style={{ padding: '10px 12px 8px', flexShrink: 0, display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span title={group.name} style={{ minWidth: 0, fontSize: 14, fontWeight: 700, color: T.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {group.isFolder ? '▸ ' : ''}{group.name}
+                </span>
+                <span style={{ fontSize: 13, color: T.textSecondary }}>{dated.length + undated.length}</span>
+                {!noDueCollapsed && undated.length > 0 && (
+                    <button onClick={onToggleNoDue} title="收起無截止日" style={{ marginLeft: 'auto', flexShrink: 0, border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: T.textSecondary, fontSize: 13 }}>收起 ›</button>
+                )}
+            </header>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {items.map(item => renderCard(item, !group.isFolder))}
+                {noDueCollapsed && undated.length > 0 && (
+                    <button onClick={onToggleNoDue} style={{
+                        marginTop: 2, height: 34, flexShrink: 0, borderRadius: 8, border: `1px dashed ${T.borderMid}`,
+                        background: 'transparent', color: T.textSecondary, fontSize: 13, cursor: 'pointer',
+                    }}>＋ 無截止日 {undated.length} 項</button>
+                )}
+                {done.length > 0 && (<>
+                    <div style={{ borderTop: `1px solid ${T.borderLight}`, marginTop: 6, paddingTop: 8, fontSize: 13, color: T.textSecondary }}>已完成 {done.length}</div>
+                    {done.map(item => renderCard(item, !group.isFolder))}
+                </>)}
+            </div>
+        </section>
+    )
+}
+
 export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, onResume }: TaskCenterProps) {
     const [query, setQuery] = useState('')
     const [showDone, setShowDone] = useState(false)
@@ -255,16 +408,35 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
     const [noDueCollapsed, setNoDueCollapsedState] = useState(readNoDueCollapsed)
     const setNoDueCollapsed = (v: boolean) => {
         setNoDueCollapsedState(v)
-        try { localStorage.setItem(NODUE_COLLAPSED_KEY, String(v)) } catch { /* empty */ }
+        writeKey(NODUE_COLLAPSED_KEY, String(v))
     }
+    const [view, setViewState] = useState<TaskView>(() => readKey(VIEW_KEY) === 'folder' ? 'folder' : 'time')
+    const setView = (v: TaskView) => { setViewState(v); writeKey(VIEW_KEY, v) }
+    const [railCollapsed, setRailCollapsed] = useState(() => readKey(RAIL_COLLAPSED_KEY) === 'true')
+    const toggleRail = () => { setRailCollapsed(!railCollapsed); writeKey(RAIL_COLLAPSED_KEY, String(!railCollapsed)) }
+    const [selectedKey, setSelectedKey] = useState<string | null>(null)
 
     const todayStr = getTodayStr()
     const weekStr = getWeekLaterStr()
 
     const allItems = useMemo(() => scanBoards(boards), [boards])
+    const groups = useMemo(() => listTaskGroups(allItems, boards, showDone), [allItems, boards, showDone])
+    const matches = useMemo(() => query.trim() ? countMatches(allItems, boards, query) : null, [allItems, boards, query])
+    // 選中的組消失（做完、暫緩、白板封存）就回到「全部」
+    const selected = groups.find(g => g.key === selectedKey) ?? null
+    const shownKey = selected?.key
+    const shownItems = useMemo(() => {
+        if (!shownKey) return allItems
+        const byBoard = groupKeyByBoard(boards)
+        return allItems.filter(t => byBoard.get(t.boardId)?.key === shownKey)
+    }, [allItems, boards, shownKey])
     const columns = useMemo(
-        () => groupTasks(allItems, query, showDone, todayStr, weekStr),
-        [allItems, query, showDone, todayStr, weekStr],
+        () => groupTasks(shownItems, query, showDone, todayStr, weekStr),
+        [shownItems, query, showDone, todayStr, weekStr],
+    )
+    const folderCols = useMemo(
+        () => view === 'folder' ? folderColumns(shownItems, boards, groups, query, showDone) : [],
+        [view, shownItems, boards, groups, query, showDone],
     )
 
     const pausedItems = useMemo(() => allItems.filter(t => t.paused), [allItems])
@@ -282,7 +454,7 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
         <FullscreenPanel
             title="任務中心"
             titleIcon="taskCenter"
-            badge={`待辦 ${totalActive} · 已完成 ${totalComplete}${overdueCount > 0 ? ` · ${overdueCount} 逾期` : ''}`}
+            badge={<span style={{ fontSize: 13, color: T.textSecondary }}>{`待辦 ${totalActive} · 已完成 ${totalComplete}${overdueCount > 0 ? ` · ${overdueCount} 逾期` : ''}`}</span>}
             onClose={onClose}
             padded={false}
             headerContent={(
@@ -314,20 +486,42 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                     )}
                 </div>
             )}
-            headerActions={(
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.textSecondary, cursor: 'pointer', userSelect: 'none', flexShrink: 0 }}>
+            headerActions={(<>
+                <ViewSwitch view={view} onChange={setView} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: T.textSecondary, cursor: 'pointer', userSelect: 'none', flexShrink: 0 }}>
                     <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} />
                     顯示已完成
                 </label>
-            )}
+            </>)}
         >
-            <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ height: '100%', display: 'flex' }}>
+            <FolderRail
+                groups={groups} total={totalActive} matches={matches} selected={selected} onSelect={setSelectedKey}
+                collapsed={railCollapsed} onToggle={toggleRail}
+            />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div style={{
                 flex: 1, minHeight: 0, boxSizing: 'border-box',
                 display: 'flex', gap: 12, padding: 16,
                 overflowX: 'auto', overflowY: 'hidden',
             }}>
-                {GROUP_ORDER.map(key => {
+                {view === 'folder' && (folderCols.length > 0 ? folderCols.map(col => (
+                    <FolderColumn
+                        key={col.group.key} column={col}
+                        noDueCollapsed={noDueCollapsed} onToggleNoDue={() => setNoDueCollapsed(!noDueCollapsed)}
+                        renderCard={(item, hideBoard) => (
+                            <TaskCard
+                                key={itemKey(item)} item={item} todayStr={todayStr} weekStr={weekStr} hideBoard={hideBoard}
+                                onJump={onJump} onFocus={onFocus} onPause={onPause}
+                            />
+                        )}
+                    />
+                )) : (
+                    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: T.textSecondary }}>
+                        {query.trim() ? '沒有符合的待辦' : '沒有待辦'}
+                    </div>
+                ))}
+                {view === 'time' && GROUP_ORDER.map(key => {
                     const config = GROUP_CONFIG[key]
                     const items = columns[key]
                     const target = dropTargetDate(key, todayStr, weekStr)
@@ -353,7 +547,7 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                             style={{
                             outline: canDrop ? `2px ${isOver ? 'solid' : 'dashed'} ${config.color}` : 'none',
                             outlineOffset: -1,
-                            background: isOver ? config.bg : T.bgSidebar,
+                            background: isOver ? config.drop : T.bgSidebar,
                             ...(collapsed
                                 ? { flex: `0 0 ${COLLAPSED_WIDTH}px`, width: COLLAPSED_WIDTH }
                                 : { flex: `1 0 ${COLUMN_MIN_WIDTH}px`, minWidth: COLUMN_MIN_WIDTH }),
@@ -369,21 +563,21 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                                     style={{
                                         flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8,
                                         padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
-                                        color: config.color, fontSize: 13, fontWeight: 600,
+                                        color: config.color, fontSize: 14, fontWeight: 600,
                                     }}
                                 >
                                     <Icon name={config.icon} />
                                     <span style={{ writingMode: 'vertical-rl', letterSpacing: 2 }}>{config.label}</span>
-                                    <span style={{ fontSize: 11, fontWeight: 400, color: T.textMuted }}>{items.length}</span>
+                                    <span style={{ fontSize: 13, fontWeight: 400, color: T.textSecondary }}>{items.length}</span>
                                 </button>
                             ) : (<>
                             <header style={{
                                 padding: '10px 12px 8px', flexShrink: 0,
                                 display: 'flex', alignItems: 'center', gap: 6,
-                                fontSize: 13, fontWeight: 600, color: config.color,
+                                fontSize: 14, fontWeight: 600, color: config.color,
                             }}>
                                 <Icon name={config.icon} />{config.label}
-                                <span style={{ fontSize: 11, fontWeight: 400, color: T.textMuted }}>{items.length}</span>
+                                <span style={{ fontSize: 13, fontWeight: 400, color: T.textSecondary }}>{items.length}</span>
                                 {key === 'noduedate' && (
                                     <button
                                         onClick={() => setNoDueCollapsed(true)}
@@ -391,15 +585,15 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                                         style={{
                                             marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2,
                                             background: 'none', border: 'none', cursor: 'pointer',
-                                            color: T.textMuted, fontSize: 12, fontWeight: 400, padding: 2,
+                                            color: T.textSecondary, fontSize: 13, fontWeight: 400, padding: 2,
                                         }}
                                     >收起<Icon name="chevronRight" /></button>
                                 )}
                             </header>
                             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                                 {items.length === 0 ? (
-                                    <div style={{ fontSize: 12, color: T.textMuted, textAlign: 'center', padding: '20px 0' }}>
-                                        {query ? '沒有符合的待辦' : '沒有待辦'}
+                                    <div style={{ fontSize: 13, color: T.textSecondary, textAlign: 'center', padding: '20px 0' }}>
+                                        {query.trim() ? '沒有符合' : '沒有項目'}
                                     </div>
                                 ) : items.map(item => (
                                     <TaskCard
@@ -423,6 +617,7 @@ export function TaskCenter({ boards, onJump, onClose, onFocus, onMove, onPause, 
                     onJump={onJump} onResume={onResume}
                 />
             )}
+            </div>
             </div>
         </FullscreenPanel>
     )

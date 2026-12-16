@@ -33,11 +33,11 @@ describe('SidebarFooter', () => {
         expect(p.onToggleTheme).toHaveBeenCalledTimes(1)
     })
 
-    it('「更多」選單預設收起，點開後才出現「使用導覽」', () => {
+    it('「工具」選單預設收起，點開後才出現「使用導覽」', () => {
         const p = renderFooter()
         expect(screen.queryByText('使用導覽')).toBeNull()
 
-        fireEvent.click(screen.getByTitle('更多選項'))
+        fireEvent.click(screen.getByTitle('工具'))
         const item = screen.getByText('使用導覽')
         expect(item).toBeTruthy()
 
@@ -45,5 +45,13 @@ describe('SidebarFooter', () => {
         expect(p.onOpenPanel).toHaveBeenCalledWith('onboarding')
         // 點完後選單收起
         expect(screen.queryByText('使用導覽')).toBeNull()
+    })
+
+    it('收合時只有主題、設定、工具，工具選單照樣能開', () => {
+        const p = renderFooter({ collapsed: true })
+        expect(screen.getAllByRole('button').map(b => b.title)).toEqual(['切換暗色模式', '設定', '工具'])
+        fireEvent.click(screen.getByTitle('工具'))
+        fireEvent.click(screen.getByText('雲端同步'))
+        expect(p.onOpenPanel).toHaveBeenCalledWith('cloudSync')
     })
 })
