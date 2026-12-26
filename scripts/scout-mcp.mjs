@@ -42,6 +42,11 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { filter: { type: 'string', enum: ['overdue', 'today', 'open', 'paused', 'all'] } } },
   },
   {
+    name: 'list_trash',
+    description: '列出垃圾桶：卡片（最新的在前，最多 100 張）附原白板、型別、預覽（截斷，不是全文）、丟掉時間、到期時間（14 天後自動清掉）、能不能用 restore_card 還原與原因；另列垃圾桶裡的白板（只能請使用者從垃圾桶面板還原）。用來找使用者手動丟掉的卡。',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'add_to_inbox',
     description: '在收件匣新增一張文字卡（純文字，換行會分段）。回傳新卡的 cardId。',
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: '卡片內容，最多 5000 字' } }, required: ['text'] },

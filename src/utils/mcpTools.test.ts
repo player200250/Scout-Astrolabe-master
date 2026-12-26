@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
 import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, planRestore, MCP_TOOL_NAMES } from './mcpTools'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, htmlToPlainLines, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder, planRestore, listTrash, MCP_TOOL_NAMES } from './mcpTools'
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../mcpRules.js'
 
 function snap(shapes: Record<string, Record<string, unknown>>): TLEditorSnapshot {
@@ -411,5 +411,43 @@ describe('restore_card', () => {
         expect(err(planRestore(bs, trashed, 'shape:y', null))).toContain('先從垃圾桶還原白板')
         expect(err(planRestore(bs, trashed, 'shape:z', null))).toContain('消失的板')
         expect(err(planRestore(bs, trashed, 'shape:here', null))).toContain('已經在白板')
+    })
+})
+
+describe('list_trash', () => {
+    const bs = [
+        board('a', '作品集', { 'shape:here': { type: 'text', text: '' } }),
+        board('gone', '舊板', { 'shape:k': { type: 'text', text: '' } }, { deletedAt: 500 }),
+    ]
+    const rec = (id: string, shapeId: string, boardId: string, deletedAt: number) =>
+        ({ id, shapeId, boardId, boardName: boardId, deletedAt, type: 'text', preview: `預覽 ${id}` })
+    const trashed = [
+        rec('r1', 'shape:x', 'a', 100),
+        rec('r2', 'shape:x', 'a', 200),
+        rec('r3', 'shape:y', 'gone', 300),
+        rec('r4', 'shape:here', 'a', 50),
+    ]
+
+    it('參數：不用給', () => {
+        expect(parseMcpArgs('list_trash', {})).toEqual({ tool: 'list_trash' })
+    })
+
+    it('最新的在前，canRestore 跟 restore_card 一致，附原因', () => {
+        const r = listTrash(bs, trashed)
+        expect(r.cards.map(c => c.cardId)).toEqual(['shape:y', 'shape:x', 'shape:x', 'shape:here'])
+        expect(r.cards.map(c => c.canRestore)).toEqual([false, true, false, false])
+        expect(r.cards[0].reason).toContain('先從垃圾桶還原白板')
+        expect(r.cards[1].reason).toBeUndefined()
+        expect(r.cards[2].reason).toContain('較新的那筆')
+        expect(r.cards[3].reason).toContain('已經在白板')
+        expect(r.cards[1]).toMatchObject({ boardId: 'a', type: 'text', preview: '預覽 r2', deletedAt: new Date(200).toISOString() })
+        expect(Date.parse(r.cards[1].expiresAt)).toBe(200 + 14 * 86400000)
+    })
+
+    it('超過上限截斷並標示；也列出垃圾桶裡的白板', () => {
+        const r = listTrash(bs, trashed, 2)
+        expect(r.cards).toHaveLength(2)
+        expect(r).toMatchObject({ cardTotal: 4, truncated: true })
+        expect(r.boards).toEqual([{ boardId: 'gone', name: '舊板', kind: 'board', cardCount: 1, deletedAt: new Date(500).toISOString() }])
     })
 })

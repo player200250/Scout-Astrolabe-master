@@ -16,10 +16,11 @@ import { isOverdue, isOpenDueToday } from './dueStatus'
 import { isPausedTodo } from './todoPause'
 import { findJournalCard } from './journalCards'
 import { plainTextToHtml } from './snapshotPatch'
+import { TRASH_EXPIRE_MS } from '../constants'
 
 export const MCP_TOOL_NAMES = [
     'list_boards', 'read_board', 'search_cards', 'list_todos',
-    'read_card',
+    'read_card', 'list_trash',
     'add_to_inbox', 'set_todo_checked', 'set_todo_due', 'set_todo_paused',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
@@ -42,6 +43,8 @@ export const MCP_QUERY_MAX = 200
 /** read_board 每張卡的文字上限：整塊板一次回給 Claude，太長會吃光對話空間 */
 export const MCP_CARD_TEXT_MAX = 2000
 export const MCP_TODO_LIMIT = 200
+/** list_trash 最多回幾張卡（最新的在前） */
+export const MCP_TRASH_LIMIT = 100
 /** read_card 的全文上限：一張卡正常不會到這麼長，只是防萬一 */
 export const MCP_READ_CARD_MAX = 20000
 /** add_todo_card／add_todo_item：一張卡最多一次建幾項、每項最多幾字、卡片標題最多幾字 */
@@ -69,6 +72,7 @@ export type McpArgs =
     | { tool: 'set_todo_due'; boardId: string; cardId: string; todoId: string; dueDate: string | null }
     | { tool: 'set_todo_paused'; boardId: string; cardId: string; todoId: string; paused: boolean }
     | { tool: 'read_card'; boardId: string; cardId: string }
+    | { tool: 'list_trash' }
     | { tool: 'trash_card'; boardId: string; cardId: string }
     | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
     | { tool: 'add_todo_card'; boardId: string | null; title: string; items: { text: string; dueDate: string | null }[] }
@@ -91,6 +95,7 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
     const a = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
     switch (tool) {
         case 'list_boards':
+        case 'list_trash':
             return { tool }
         case 'read_board': {
             const boardId = str(a.boardId)
@@ -509,4 +514,49 @@ export function planRestore(boards: BoardRecord[], trashed: TrashedCardInfo[], c
     if (board.deletedAt) return { ok: false, error: `這張卡原本在「${board.name}」，那塊白板也在垃圾桶；請使用者先從垃圾桶還原白板` }
     if (getCardShapes(board.snapshot).some(s => s.id === cardId)) return { ok: false, error: `卡片 ${cardId} 已經在白板「${board.name}」上了` }
     return { ok: true, recordId: rec.id, boardId: board.id, boardName: board.name }
+}
+
+/** list_trash 讀垃圾桶卡片需要的欄位（DeletedCardRecord 去掉 shapeData） */
+export interface TrashedCardListInfo extends TrashedCardInfo { type: string; preview: string }
+
+/**
+ * list_trash：垃圾桶裡的卡（最新的在前，最多 MCP_TRASH_LIMIT 張）與白板。
+ * 每張卡附 canRestore；不能還原時附原因（直接沿用 planRestore 的判斷，跟 restore_card 一致）。
+ * preview 是丟進垃圾桶時存的 200 字截斷，只能拿來辨認是哪張卡，不是全文。
+ */
+export function listTrash(boards: BoardRecord[], trashed: TrashedCardListInfo[], limit = MCP_TRASH_LIMIT) {
+    const sorted = [...trashed].sort((a, b) => b.deletedAt - a.deletedAt)
+    const cards = sorted.slice(0, limit).map(r => {
+        const plan = planRestore(boards, trashed, r.shapeId, r.boardId)
+        const canRestore = plan.ok && plan.recordId === r.id
+        const reason = plan.ok ? (canRestore ? null : '同一張卡之後又丟過一次，還原會用較新的那筆') : plan.error
+        return {
+            cardId: r.shapeId,
+            boardId: r.boardId,
+            boardName: r.boardName,
+            type: r.type,
+            preview: r.preview,
+            deletedAt: new Date(r.deletedAt).toISOString(),
+            expiresAt: new Date(r.deletedAt + TRASH_EXPIRE_MS).toISOString(),
+            canRestore,
+            ...(reason ? { reason } : {}),
+        }
+    })
+    const trashedBoards = boards
+        .filter(b => b.deletedAt)
+        .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+        .map(b => ({
+            boardId: b.id,
+            name: b.name,
+            kind: boardKind(b),
+            cardCount: getCardShapes(b.snapshot).length,
+            deletedAt: new Date(b.deletedAt as number).toISOString(),
+        }))
+    return {
+        cards,
+        cardTotal: trashed.length,
+        truncated: trashed.length > limit,
+        boards: trashedBoards,
+        note: '卡片可用 restore_card 還原；白板只能請使用者從垃圾桶面板還原。preview 是截斷的預覽，不是全文。',
+    }
 }

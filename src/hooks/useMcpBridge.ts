@@ -8,8 +8,9 @@
 // （Claude 很常一口氣勾好幾項）。所以寫完會等 boards 換新再處理下一個。
 
 import { useEffect, useRef } from 'react'
-import type { BoardRecord } from '../db'
-import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder } from '../utils/mcpTools'
+import { db } from '../db'
+import type { BoardRecord, DeletedCardRecord } from '../db'
+import { parseMcpArgs, listBoards, readBoard, searchCards, listTodos, readCard, listTrash, checkTrashTarget, planJournalWrite, checkTodoTarget, planCardUpdate, checkMoveTarget, resolveFolder } from '../utils/mcpTools'
 import type { TodoItemInput } from '../utils/quickCaptureCard'
 import { findJournalCard } from '../utils/journalCards'
 import { emitAppEvent } from '../utils/appEvents'
@@ -73,6 +74,10 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                 case 'search_cards': return { ok: true, data: searchCards(boards, args.query) }
                 case 'list_todos': return { ok: true, data: listTodos(boards, args.filter, getTodayStr()) }
                 case 'read_card': return readCard(boards, args.boardId, args.cardId)
+                case 'list_trash': {
+                    const records: DeletedCardRecord[] = await db.table('deletedCards').toArray()
+                    return { ok: true, data: listTrash(boards, records) }
+                }
                 case 'write_journal': {
                     const plan = planJournalWrite(boards, args.date, args.text, args.mode)
                     if (!plan.ok) return plan
