@@ -356,7 +356,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                                                 onClick={() => onDelete(board.id)}
                                                 title="移至垃圾桶"
                                                 style={{ width: 20, height: 20, borderRadius: 4, border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 13, color: '#bbb', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                                                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,77,79,0.1)'; e.currentTarget.style.color = '#ff4d4f' }}
+                                                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,77,79,0.1)'; e.currentTarget.style.color = T.danger }}
                                                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#bbb' }}
                                             >×</button>
                                         )}
@@ -644,7 +644,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                             <div style={{ height: 1, background: menuDivider, margin: '4px 0' }} />
                             <div
                                 onClick={() => { onDelete(contextMenu.boardId); setContextMenu(null) }}
-                                style={{ padding: '7px 14px', cursor: 'pointer', fontSize: 13, color: '#e03131', display: 'flex', alignItems: 'center', gap: 8 }}
+                                style={{ padding: '7px 14px', cursor: 'pointer', fontSize: 13, color: T.danger, display: 'flex', alignItems: 'center', gap: 8 }}
                                 onMouseEnter={e => (e.currentTarget.style.background = deleteHover)}
                                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                             >
@@ -674,7 +674,7 @@ export function BoardTabBar({ boards, activeBoardId, onSwitch, onNew, onRename, 
                             <div style={{ padding: '4px 12px 6px', fontSize: 11, color: menuMuted, borderBottom: `1px solid ${menuDivider}`, marginBottom: 4 }}>{folder.name}</div>
                             <div onClick={() => { setRenamingId(folder.id); setFolderContextMenu(null) }} style={{ padding: '7px 14px', cursor: 'pointer', fontSize: 13, color: menuText, display: 'flex', alignItems: 'center', gap: 8 }} onMouseEnter={e => (e.currentTarget.style.background = menuItemHover)} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}><Icon name="rename" />重新命名</div>
                             <div style={{ height: 1, background: menuDivider, margin: '4px 0' }} />
-                            <div onClick={() => { onDeleteFolder(folderContextMenu.folderId); setFolderContextMenu(null) }} style={{ padding: '7px 14px', cursor: 'pointer', fontSize: 13, color: '#e03131', display: 'flex', alignItems: 'center', gap: 8 }} onMouseEnter={e => (e.currentTarget.style.background = deleteHover)} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}><Icon name="trash" />刪除資料夾</div>
+                            <div onClick={() => { onDeleteFolder(folderContextMenu.folderId); setFolderContextMenu(null) }} style={{ padding: '7px 14px', cursor: 'pointer', fontSize: 13, color: T.danger, display: 'flex', alignItems: 'center', gap: 8 }} onMouseEnter={e => (e.currentTarget.style.background = deleteHover)} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}><Icon name="trash" />刪除資料夾</div>
                         </div>
                     </>
                 )

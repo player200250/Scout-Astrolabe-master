@@ -11,7 +11,8 @@
     --muted: #6b7280;
     --border: #e3e6ea;
     --accent: #3b82f6;
-    --danger: #ef4444;
+    --danger: #dc2626;        /* 白字的底 */
+    --danger-text: #b91c1c;
     --warn: #b45309;
     --ok: #22c55e;
 }
@@ -25,6 +26,7 @@
         --border: #2e323a;
         --accent: #60a5fa;
         --warn: #fbbf24;
+        --danger-text: #fca5a5;
     }
 }
 
@@ -227,7 +229,7 @@ button {
 .todo-list .box { flex-shrink: 0; }
 
 .notice { padding: 10px 12px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
-.notice.err { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.notice.err { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-text); }
 .notice.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); margin-top: 8px; }
 
 /* S3 編輯：整列可按的待辦、卡片內的編輯框 */

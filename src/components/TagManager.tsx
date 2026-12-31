@@ -159,7 +159,7 @@ export function TagManager({ boards, onRewriteTag, onClose }: TagManagerProps) {
 
                             {isEditing && (
                                 <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {error && <div style={{ fontSize: 11, color: '#dc2626' }}>{error}</div>}
+                                    {error && <div style={{ fontSize: 11, color: T.danger }}>{error}</div>}
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                                         {TAG_PALETTE.map(c => (
                                             <button
@@ -192,7 +192,7 @@ export function TagManager({ boards, onRewriteTag, onClose }: TagManagerProps) {
                                             <button
                                                 onClick={() => setConfirmDelete(stat.tag)}
                                                 title="從所有卡片移除此標籤（卡片本身不會被刪除）"
-                                                style={{ flex: 1, padding: '5px 0', borderRadius: 7, border: `1px solid ${border}`, background: 'transparent', color: '#dc2626', cursor: 'pointer', fontSize: 12 }}
+                                                style={{ flex: 1, padding: '5px 0', borderRadius: 7, border: `1px solid ${border}`, background: 'transparent', color: T.danger, cursor: 'pointer', fontSize: 12 }}
                                             >移除標籤</button>
                                         )}
                                     </div>

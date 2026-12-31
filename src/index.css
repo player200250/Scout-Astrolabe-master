@@ -318,6 +318,9 @@ a {
     color-scheme: dark;
 }
 
+/* 連結列是蓋在卡片底部的，有它時標籤往上墊，不然會整個被蓋住（連結列高約 23px） */
+[data-card-tags]:has(+ div > [data-backlinks-bar]) { margin-bottom: 23px; }
+
 /* 白板卡：滑過才出現「雙擊進入」（收件匣沒有外框，不會出現） */
 .board-enter-hint { opacity: 0; transition: opacity 0.12s; }
 .card-main-container:hover .board-enter-hint { opacity: 1; }

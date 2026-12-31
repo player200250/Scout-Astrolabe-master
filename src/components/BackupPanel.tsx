@@ -126,7 +126,7 @@ export function BackupPanel({ sidebarWidth, onClose, onRestore, onMigrateImages 
                         <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, marginBottom: 16 }}>
                             還原至 <strong>{formatFull(confirmRestore.timestamp)}</strong> 的備份。
                             <br /><br />
-                            <span style={{ color: '#e03131', fontWeight: 500 }}>還原後目前所有白板資料會被覆蓋，此操作無法復原。</span>
+                            <span style={{ color: T.danger, fontWeight: 500 }}>還原後目前所有白板資料會被覆蓋，此操作無法復原。</span>
                             {syncEnabled && (
                                 <>
                                     <br /><br />
@@ -201,7 +201,7 @@ export function BackupPanel({ sidebarWidth, onClose, onRestore, onMigrateImages 
                                     disabled={deletingId === backup.id || restoringId !== null}
                                     title="刪除此備份"
                                     style={{ width: 28, height: 28, borderRadius: 8, border: `1px solid ${borderCol}`, background: 'transparent', cursor: 'pointer', fontSize: 13, color: '#ccc', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}
-                                    onMouseEnter={e => { e.currentTarget.style.background = '#fff5f5'; e.currentTarget.style.color = '#e03131'; e.currentTarget.style.borderColor = '#fca5a5' }}
+                                    onMouseEnter={e => { e.currentTarget.style.background = T.dangerBgSoft; e.currentTarget.style.color = T.danger; e.currentTarget.style.borderColor = '#fca5a5' }}
                                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#ccc'; e.currentTarget.style.borderColor = borderCol }}
                                 >
                                     {deletingId === backup.id ? '…' : '×'}

@@ -293,7 +293,7 @@ export function TableContent({ shape, inInbox = false }: TableContentProps) {
                                                                     position: 'absolute', right: 4,
                                                                     top: '50%', transform: 'translateY(-50%)',
                                                                     background: 'none', border: 'none',
-                                                                    cursor: 'pointer', color: '#ef4444',
+                                                                    cursor: 'pointer', color: T.danger,
                                                                     padding: '0 2px', fontSize: 16, lineHeight: 1,
                                                                     display: 'flex', alignItems: 'center',
                                                                 }}

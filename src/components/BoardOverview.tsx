@@ -219,7 +219,7 @@ export function BoardOverview({ boards, activeBoardId, onSelect, onNew, onCreate
                             borderRadius: 8, border: `1px solid ${inputBorder}`, background: 'transparent', color: countColor,
                             fontSize: 13, cursor: 'pointer', flexShrink: 0,
                         }}
-                        onMouseEnter={e => { e.currentTarget.style.background = T.dangerBgSoft; e.currentTarget.style.color = '#e03131'; e.currentTarget.style.borderColor = T.dangerBorder }}
+                        onMouseEnter={e => { e.currentTarget.style.background = T.dangerBgSoft; e.currentTarget.style.color = T.danger; e.currentTarget.style.borderColor = T.dangerBorder }}
                         onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = countColor; e.currentTarget.style.borderColor = inputBorder }}
                     ><Icon name="cleanupDuplicates" />清理重複</button>
                     <button

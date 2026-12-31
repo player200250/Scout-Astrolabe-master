@@ -40,6 +40,7 @@ export const T = {
 
     // 狀態色
     danger: 'var(--danger)',
+    dangerText: 'var(--danger-text)',
     dangerBg: 'var(--danger-bg)',
     dangerBgSoft: 'var(--danger-bg-soft)',
     dangerBorder: 'var(--danger-border)',

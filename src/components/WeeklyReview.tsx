@@ -341,14 +341,14 @@ export function WeeklyReviewContent({ boards, onSaveJournal, onCreateJournalBoar
                     stats.focusOnCompleted > 0 ? `${stats.completedTodos} 項 · ${stats.focusOnCompleted} 個番茄` : `${stats.completedTodos} 項`, '#16a34a')}
                 {statCard('#eff6ff', '#0b1a33', 'pomodoro', '專注',
                     `${focus.count} 個番茄 · ${focus.minutes} 分鐘`, focus.count > 0 ? '#2563eb' : textSecondary)}
-                {statCard('#fffbeb', '#2a1f0a', 'cardJournal', '寫了日記', `${stats.journalDays} 天`, '#d97706')}
+                {statCard('#fffbeb', '#2a1f0a', 'cardJournal', '寫了日記', `${stats.journalDays} 天`, T.dueToday)}
                 {statCard('#faf5ff', '#1d1133', 'knowledgeGraph', '[[]] 知識連結', noRecord ? '無紀錄' : `${stats.wikiLinks} 個`, noRecord ? textSecondary : '#7c3aed')}
 
                 {mode === 'week' && isCurrentWeek && (
                     <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                         {([
-                            ['目前逾期', `${backlog.overdue} 項`, backlog.overdue > 0 ? '#ef4444' : textSecondary],
-                            ['收件匣待整理', `${backlog.inbox} 張`, backlog.inbox > 0 ? '#d97706' : textSecondary],
+                            ['目前逾期', `${backlog.overdue} 項`, backlog.overdue > 0 ? T.dueOverdue : textSecondary],
+                            ['收件匣待整理', `${backlog.inbox} 張`, backlog.inbox > 0 ? T.dueToday : textSecondary],
                         ] as const).map(([label, value, color]) => (
                             <div key={label} style={{ flex: 1, border: `1px solid ${T.borderLight}`, borderRadius: 10, padding: '8px 12px' }}>
                                 <div style={{ fontSize: 11, color: textSecondary }}>{label}</div>

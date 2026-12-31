@@ -193,7 +193,7 @@ export function TrashPanel({
                                 style={{
                                     padding: '7px 14px', borderRadius: 8, border: 'none',
                                     background: T.dangerBg,
-                                    color: '#dc2626', cursor: 'pointer', fontSize: 13, fontWeight: 600,
+                                    color: T.dangerText, cursor: 'pointer', fontSize: 13, fontWeight: 600,
                                 }}
                             >
                                 清空垃圾桶
@@ -307,7 +307,7 @@ export function TrashPanel({
                                                         padding: '6px 12px', borderRadius: 7,
                                                         border: 'none',
                                                         background: T.dangerBg,
-                                                        cursor: 'pointer', fontSize: 12, color: '#dc2626',
+                                                        cursor: 'pointer', fontSize: 12, color: T.dangerText,
                                                     }}
                                                 >
                                                     永久刪除
@@ -391,7 +391,7 @@ export function TrashPanel({
                                                         padding: '6px 12px', borderRadius: 7,
                                                         border: 'none',
                                                         background: T.dangerBg,
-                                                        cursor: 'pointer', fontSize: 12, color: '#dc2626',
+                                                        cursor: 'pointer', fontSize: 12, color: T.dangerText,
                                                     }}
                                                 >
                                                     永久刪除

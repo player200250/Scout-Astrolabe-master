@@ -8,6 +8,7 @@ import { blockCanvasPointerDown } from '../nativeInputGuards'
 import { isPastDue, isDueToday } from '../../../utils/dueStatus'
 import { getTodayStr } from '../../../utils/date'
 import { grownHeight, shrunkHeight } from '../../../utils/todoCardHeight'
+import { T } from '../../../theme/tokens'
 import { markUnsaved, registerPendingEdit } from '../../../utils/pendingEdits'
 import { isPausedTodo, clearPauseOnCheck } from '../../../utils/todoPause'
 
@@ -92,18 +93,20 @@ function useShrinkAfterEdit(
 }
 
 
-// 到期日狀態計算
+// 到期日狀態計算。顏色跟任務中心的截止日標籤同一組（對比 6 以上，深色模式會跟著換）
 const getDueDateStatus = (dueDate: string | undefined): { label: string; color: string; bg: string } | null => {
     if (!dueDate) return null
     const todayStr = getTodayStr()
-    if (isPastDue(dueDate, todayStr)) return { label: '逾期', color: '#ff4d4f', bg: '#fff5f5' }
-    if (isDueToday(dueDate, todayStr)) return { label: '今天', color: '#e67e00', bg: '#fff7f0' }
+    if (isPastDue(dueDate, todayStr)) return { label: '逾期', color: T.dueOverdueTagText, bg: T.dueOverdueTagBg }
+    if (isDueToday(dueDate, todayStr)) return { label: '今天', color: T.dueTodayTagText, bg: T.dueTodayTagBg }
     const diffMs = new Date(dueDate + 'T00:00:00').getTime() - new Date(todayStr + 'T00:00:00').getTime()
     const diffDays = Math.round(diffMs / 86400000)
-    if (diffDays <= 7) return { label: `${diffDays}天後`, color: '#3b82f6', bg: '#eff6ff' }
+    if (diffDays <= 7) return { label: `${diffDays}天後`, color: T.dueWeekTagText, bg: T.dueWeekTagBg }
     const [, m, d] = dueDate.split('-')
-    return { label: `${parseInt(m)}/${parseInt(d)}`, color: '#888', bg: '#f5f5f5' }
+    return { label: `${parseInt(m)}/${parseInt(d)}`, color: T.dueLaterTagText, bg: T.dueLaterTagBg }
 }
+
+const tagBorder = (color: string) => `1px solid color-mix(in srgb, ${color} 25%, transparent)`
 
 interface TodoContentProps {
     shape: TLCardShape
@@ -304,7 +307,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                         onPointerDown={(e) => e.stopPropagation()}
                                         title="設定截止日"
                                         style={{
-                                            border: dueDateStatus ? `1px solid ${dueDateStatus.color}44` : '1px solid #e8e8e8',
+                                            border: dueDateStatus ? tagBorder(dueDateStatus.color) : '1px solid #e8e8e8',
                                             outline: 'none',
                                             fontSize: 11,
                                             color: dueDateStatus ? dueDateStatus.color : '#6b7280',
@@ -340,13 +343,13 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                     {/* 到期日 badge（未完成、沒暫緩才顯示） */}
                                     {dueDateStatus && !t.checked && !paused && (
                                         <span style={{
-                                            fontSize: 12, fontWeight: 500,
+                                            fontSize: 14, fontWeight: 500,
                                             color: dueDateStatus.color,
                                             background: dueDateStatus.bg,
                                             borderRadius: 4,
                                             padding: '1px 5px',
                                             flexShrink: 0,
-                                            border: `1px solid ${dueDateStatus.color}33`,
+                                            border: tagBorder(dueDateStatus.color),
                                             whiteSpace: 'nowrap', marginTop: 4,
                                         }}>
                                             {dueDateStatus.label}

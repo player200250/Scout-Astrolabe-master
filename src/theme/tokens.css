@@ -45,6 +45,7 @@
 
     /* ---- 狀態色 ---- */
     --danger: #dc2626;
+    --danger-text: #991b1b;     /* 疊在 danger-bg 上的字（danger 疊上去只有 3.9） */
     --danger-bg: #fee2e2;
     --danger-bg-soft: #fff5f5;
     --danger-border: #fecaca;
@@ -145,6 +146,7 @@
 
     /* ---- 狀態色 ---- */
     --danger: #fca5a5;
+    --danger-text: #fecaca;
     --danger-bg: #3f1f1f;
     --danger-bg-soft: rgba(220, 38, 38, 0.14);
     --danger-border: #7f1d1d;

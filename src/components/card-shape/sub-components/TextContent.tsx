@@ -94,7 +94,9 @@ export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, 
             const content = body?.querySelector('.tiptap-readonly') as HTMLElement | null
             if (!body || !content || body.clientHeight === 0) return // 卡片在畫面外時 tldraw 會藏起來，量不到
             // 反向連結列是蓋在卡片底部的，要讓開
-            const panel = root.closest('.card-main-container')?.querySelector<HTMLElement>('[data-backlinks-bar]')
+            // （有標籤時不用讓：標籤那行已經墊高，見 index.css 的 [data-card-tags]）
+            const card = root.closest('.card-main-container')
+            const panel = card?.querySelector('[data-card-tags]') ? null : card?.querySelector<HTMLElement>('[data-backlinks-bar]')
             const bottom = body.clientHeight - (panel?.offsetHeight ?? 0)
             const old = body.style.fontSize
             const best = BODY_FONT_SIZES.find(size => {

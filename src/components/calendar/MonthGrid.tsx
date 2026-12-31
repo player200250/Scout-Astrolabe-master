@@ -32,7 +32,7 @@ export function MonthGrid({ year, month, events, todayDs, selectedDs, onPickDay 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', borderBottom: `1px solid ${T.borderLight}`, flexShrink: 0 }}>
                 {WEEKDAY_HEADER.map((d, i) => (
                     // 週一起頭後，週六在第 5 欄、週日在第 6 欄
-                    <div key={d} style={{ textAlign: 'center', padding: '4px 0', fontSize: 11, fontWeight: 600, color: i === 6 ? '#e03131' : i === 5 ? '#2563eb' : '#bbb' }}>{d}</div>
+                    <div key={d} style={{ textAlign: 'center', padding: '4px 0', fontSize: 11, fontWeight: 600, color: i === 6 ? T.danger : i === 5 ? T.accent : '#bbb' }}>{d}</div>
                 ))}
             </div>
 
@@ -74,7 +74,7 @@ export function MonthGrid({ year, month, events, todayDs, selectedDs, onPickDay 
                                     background: isSel ? '#2563eb' : isToday ? T.bgActive : 'transparent',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     fontSize: 12, fontWeight: isSel || isToday ? 700 : 400,
-                                    color: isSel || isToday ? 'white' : isSun ? '#e03131' : isSat ? '#2563eb' : T.textPrimary,
+                                    color: isSel || isToday ? 'white' : isSun ? T.danger : isSat ? T.accent : T.textPrimary,
                                 }}>{day}</div>
                                 {/* 白板活動用小圓點而非 chip：日記與待辦已經各佔一行，再加一條會把格子撐爆 */}
                                 {(ev?.boardActivity ?? 0) > 0 && (

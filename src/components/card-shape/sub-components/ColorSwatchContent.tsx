@@ -165,7 +165,7 @@ export function ColorSwatchContent({ shape, inInbox = false }: ColorSwatchConten
                                 style={{
                                     width: 24, height: 24, borderRadius: 4, border: 'none',
                                     background: 'none', cursor: 'pointer',
-                                    color: '#ef4444', fontSize: 17, lineHeight: 1,
+                                    color: T.danger, fontSize: 17, lineHeight: 1,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     flexShrink: 0, marginRight: 6,
                                 }}
@@ -238,7 +238,7 @@ export function ColorSwatchContent({ shape, inInbox = false }: ColorSwatchConten
                             placeholder="#000000"
                             style={{
                                 flex: 1, height: 32, borderRadius: 6,
-                                border: `1px solid ${validHex ? pickerBorder : '#ef4444'}`,
+                                border: `1px solid ${validHex ? pickerBorder : T.danger}`,
                                 background: inputBg, color: textColor,
                                 padding: '0 8px', fontSize: 15, minWidth: 0,
                                 outline: 'none', fontFamily: 'monospace',
@@ -263,7 +263,7 @@ export function ColorSwatchContent({ shape, inInbox = false }: ColorSwatchConten
                         }}
                     />
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
-                        {!validHex && <span style={{ flex: 1, fontSize: 13, color: '#ef4444' }}>要 3 或 6 碼，例 3B82F6</span>}
+                        {!validHex && <span style={{ flex: 1, fontSize: 13, color: T.danger }}>要 3 或 6 碼，例 3B82F6</span>}
                         <button
                             onClick={closePicker}
                             style={{

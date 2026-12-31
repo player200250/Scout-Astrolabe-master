@@ -129,7 +129,7 @@ export function ContextMenuUI({ x, y, items, onClose, showColorPicker, onColorPi
                             style={{
                                 display: 'flex', alignItems: 'center', gap: 10,
                                 padding: '7px 14px', cursor: 'pointer', fontSize: 13,
-                                color: sub.danger ? '#ff4d4f' : textColor,
+                                color: sub.danger ? T.danger : textColor,
                                 borderRadius: 6, margin: '0 4px', transition: 'background 0.1s',
                             }}
                             onMouseEnter={e => {
@@ -240,7 +240,7 @@ export function ContextMenuUI({ x, y, items, onClose, showColorPicker, onColorPi
                             style={{
                                 display: 'flex', alignItems: 'center', gap: 10,
                                 padding: '7px 14px', cursor: 'pointer', fontSize: 13,
-                                color: item.danger ? '#ff4d4f' : textColor,
+                                color: item.danger ? T.danger : textColor,
                                 borderRadius: 6, margin: '0 4px', transition: 'background 0.1s',
                             }}
                         >

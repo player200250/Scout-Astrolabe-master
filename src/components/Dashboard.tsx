@@ -201,8 +201,8 @@ export function Dashboard({
      */
     // 「待整理」數已移到右欄收件匣的標題，這裡不再重複
     const statItems = ([
-        { key: 'overdue', label: '逾期', value: stats.overdueCount, color: '#ef4444', onClick: onOpenTaskCenter },
-        { key: 'today', label: '今日到期', value: stats.todayCount, color: '#f97316', onClick: onOpenTaskCenter },
+        { key: 'overdue', label: '逾期', value: stats.overdueCount, color: T.dueOverdue, onClick: onOpenTaskCenter },
+        { key: 'today', label: '今日到期', value: stats.todayCount, color: T.dueToday, onClick: onOpenTaskCenter },
         { key: 'weekDone', label: '本週完成', value: stats.weekDoneCount, color: '#22c55e', onClick: onOpenTaskCenter },
     ] as const).filter(s => s.value > 0)
 
@@ -302,7 +302,7 @@ export function Dashboard({
                                     >
                                         <div style={{
                                             width: 14, height: 14, borderRadius: 3, flexShrink: 0,
-                                            border: `1.5px solid ${item.isOverdue ? '#ef4444' : '#f97316'}`,
+                                            border: `1.5px solid ${item.isOverdue ? T.dueOverdue : T.dueToday}`,
                                         }} />
                                         <span style={{
                                             flex: 1, fontSize: 13, color: textPrimary,
@@ -313,9 +313,9 @@ export function Dashboard({
                                         <span style={{
                                             fontSize: 13, padding: '2px 6px', borderRadius: 4, flexShrink: 0,
                                             background: item.isOverdue
-                                                ? (T.dangerBgSoft)
-                                                : (T.warnBg),
-                                            color: item.isOverdue ? '#ef4444' : '#f97316',
+                                                ? T.dueOverdueTagBg
+                                                : T.dueTodayTagBg,
+                                            color: item.isOverdue ? T.dueOverdueTagText : T.dueTodayTagText,
                                         }}>
                                             {item.isOverdue ? '逾期' : '今天'}
                                         </span>
