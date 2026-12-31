@@ -17,6 +17,7 @@ import { emitAppEvent } from '../utils/appEvents'
 import type { McpRequest, McpResult } from '../utils/mcpTools'
 import type { TodoChange } from './useTodoEdits'
 import { getTodayStr } from '../utils/date'
+import { blobToBase64, renderBoardImage } from '../utils/boardImage'
 import { onMcpRequest, sendMcpResponse, setMcpReady } from '../platform/mcpBridge'
 
 export interface McpBridgeHandlers {
@@ -77,6 +78,14 @@ export function useMcpBridge(boards: BoardRecord[], loading: boolean, handlers: 
                 case 'list_trash': {
                     const records: DeletedCardRecord[] = await db.table('deletedCards').toArray()
                     return { ok: true, data: listTrash(boards, records) }
+                }
+                case 'view_board': {
+                    const board = boards.find(b => b.id === args.boardId && !b.deletedAt)
+                    if (!board) return { ok: false, error: `找不到白板 ${args.boardId}（可能在垃圾桶）` }
+                    const image = board.snapshot ? await renderBoardImage(board.snapshot, args.region ?? undefined) : null
+                    if (!image) return { ok: false, error: args.region ? '這個範圍裡沒有東西' : '這塊白板是空的' }
+                    const { blob, ...info } = image
+                    return { ok: true, data: { boardId: board.id, name: board.name, ...info, image: await blobToBase64(blob) } }
                 }
                 case 'write_journal': {
                     const plan = planJournalWrite(boards, args.date, args.text, args.mode)

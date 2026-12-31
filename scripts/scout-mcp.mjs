@@ -14,7 +14,7 @@ import path from 'path';
 import os from 'os';
 import readline from 'readline';
 
-const SERVER_INFO = { name: 'scout-astrolabe', version: '1.3.0' };
+const SERVER_INFO = { name: 'scout-astrolabe', version: '1.4.0' };
 const FALLBACK_PROTOCOL = '2025-06-18';
 const ENDPOINT_FILE = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), 'Scout-Astrolabe', 'mcp-endpoint.json');
 const NOT_RUNNING = 'Scout Astrolabe 沒有開，或托盤選單裡「允許 Claude Code 連線」沒有勾。請使用者打開後再試。';
@@ -28,8 +28,25 @@ const TOOLS = [
   },
   {
     name: 'read_board',
-    description: '讀一塊白板上的所有卡片：cardId、型別、純文字內容（每張最多 2000 字）、標籤；待辦卡另附每一項的 todoId、文字、是否勾選、到期日。',
+    description: '讀一塊白板上的所有卡片：cardId、型別、純文字內容（每張最多 2000 字）、標籤；待辦卡另附每一項的 todoId、文字、是否勾選、到期日。有畫筆筆跡時附 drawings，手寫內容要用 view_board 看。',
     inputSchema: { type: 'object', properties: { boardId: id }, required: ['boardId'] },
+  },
+  {
+    name: 'view_board',
+    description: '把白板畫成圖片來看（唯讀，不影響使用者的畫面；沒打開的白板也行）。用來讀畫筆手寫的字、箭頭與排列位置——read_board 讀不到這些。卡片只畫框和標題，圖片卡只標「圖片」；卡片全文請用 read_board。先不給 region 看整塊，字太小就給 region 放大：回傳的 region 是這張圖涵蓋的白板範圍、scale 是縮放倍率，白板座標 = region.x + 圖上 x ÷ scale（y 同理）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: id,
+        region: {
+          type: 'object',
+          description: '選填，只看這個範圍（白板座標）；寬約 2000 時手寫字很清楚',
+          properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
+          required: ['x', 'y', 'w', 'h'],
+        },
+      },
+      required: ['boardId'],
+    },
   },
   {
     name: 'search_cards',
@@ -215,6 +232,11 @@ async function callScout(name, args) {
   const result = await res.json().catch(() => null);
   if (!result) return toolError(`Scout 回應格式不對（HTTP ${res.status}）`);
   if (!result.ok) return toolError(result.error ?? `失敗（HTTP ${res.status}）`);
+  // view_board：圖片用 MCP 的 image 內容回，其餘資訊照舊是文字
+  if (name === 'view_board' && result.data?.image) {
+    const { image, ...info } = result.data;
+    return { content: [{ type: 'image', data: image, mimeType: 'image/png' }, { type: 'text', text: JSON.stringify(info, null, 2) }] };
+  }
   return { content: [{ type: 'text', text: JSON.stringify(result.data, null, 2) }] };
 }
 

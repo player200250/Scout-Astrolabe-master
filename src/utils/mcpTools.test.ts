@@ -414,6 +414,26 @@ describe('restore_card', () => {
     })
 })
 
+describe('view_board', () => {
+    it('參數：region 可不給；給了要四個合理的數字', () => {
+        expect(parseMcpArgs('view_board', { boardId: 'a' })).toEqual({ tool: 'view_board', boardId: 'a', region: null })
+        const region = { x: -10, y: 0, w: 100, h: 50 }
+        expect(parseMcpArgs('view_board', { boardId: 'a', region })).toEqual({ tool: 'view_board', boardId: 'a', region })
+        for (const bad of [{}, { ...region, w: 0 }, { ...region, x: '1' }, { ...region, h: Infinity }, 'all', 5]) {
+            expect(typeof parseMcpArgs('view_board', { boardId: 'a', region: bad })).toBe('string')
+        }
+        expect(typeof parseMcpArgs('view_board', {})).toBe('string')
+    })
+
+    it('read_board：有畫筆筆跡才提醒', () => {
+        const b = board('d', '手寫', { 'shape:k': { type: 'text', text: '' } })
+        expect((readBoard([b], 'd') as { data: object }).data).not.toHaveProperty('drawings')
+        const store = (b.snapshot as unknown as { document: { store: Record<string, unknown> } }).document.store
+        store['shape:p'] = { typeName: 'shape', id: 'shape:p', type: 'draw', props: {} }
+        expect(readBoard([b], 'd')).toMatchObject({ data: { drawings: { strokes: 1 } } })
+    })
+})
+
 describe('list_trash', () => {
     const bs = [
         board('a', '作品集', { 'shape:here': { type: 'text', text: '' } }),

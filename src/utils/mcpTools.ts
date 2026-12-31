@@ -8,7 +8,7 @@
 // 本檔是純函式（不碰 React、Dexie、tldraw 執行期），才能直接在 vitest 裡測。
 
 import type { BoardRecord } from '../db'
-import { getCardShapes } from './snapshot'
+import { getCardShapes, getSnapshotStore } from './snapshot'
 import { boardHasLiveTasks } from './todoScan'
 import { buildCardSearchText, buildSearchIndex, searchFromIndex } from './searchIndex'
 import type { SnapshotTodo } from './snapshot'
@@ -20,7 +20,7 @@ import { TRASH_EXPIRE_MS } from '../constants'
 
 export const MCP_TOOL_NAMES = [
     'list_boards', 'read_board', 'search_cards', 'list_todos',
-    'read_card', 'list_trash',
+    'read_card', 'list_trash', 'view_board',
     'add_to_inbox', 'set_todo_checked', 'set_todo_due', 'set_todo_paused',
     'write_journal', 'trash_card',
     'add_todo_card', 'add_todo_item',
@@ -73,6 +73,7 @@ export type McpArgs =
     | { tool: 'set_todo_paused'; boardId: string; cardId: string; todoId: string; paused: boolean }
     | { tool: 'read_card'; boardId: string; cardId: string }
     | { tool: 'list_trash' }
+    | { tool: 'view_board'; boardId: string; region: { x: number; y: number; w: number; h: number } | null }
     | { tool: 'trash_card'; boardId: string; cardId: string }
     | { tool: 'write_journal'; date: string; text: string; mode: JournalWriteMode | null }
     | { tool: 'add_todo_card'; boardId: string | null; title: string; items: { text: string; dueDate: string | null }[] }
@@ -100,6 +101,17 @@ export function parseMcpArgs(tool: string, raw: unknown): McpArgs | string {
         case 'read_board': {
             const boardId = str(a.boardId)
             return boardId ? { tool, boardId } : '缺少 boardId'
+        }
+        case 'view_board': {
+            const boardId = str(a.boardId)
+            if (!boardId) return '缺少 boardId'
+            if (a.region === undefined || a.region === null) return { tool, boardId, region: null }
+            const { x, y, w, h } = a.region as Record<string, unknown>
+            const n = [x, y, w, h]
+            if (!n.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7) || (w as number) < 1 || (h as number) < 1) {
+                return 'region 要有 x、y、w、h 四個數字（白板座標），w、h 至少 1'
+            }
+            return { tool, boardId, region: { x, y, w, h } as { x: number; y: number; w: number; h: number } }
         }
         case 'search_cards': {
             const query = str(a.query, MCP_QUERY_MAX)
@@ -277,7 +289,15 @@ export function readBoard(boards: BoardRecord[], boardId: string): McpResult {
             ...(props.type === 'todo' ? { todos: todosOf(props.todos) } : {}),
         }
     })
-    return { ok: true, data: { boardId: board.id, name: board.name, kind: boardKind(board), cards } }
+    const strokes = board.snapshot ? Object.values(getSnapshotStore(board.snapshot)).filter(r => r.typeName === 'shape' && r.type === 'draw').length : 0
+    return {
+        ok: true,
+        data: {
+            boardId: board.id, name: board.name, kind: boardKind(board), cards,
+            // 畫筆寫的字這裡讀不到，要提醒 Claude 還有東西沒看到
+            ...(strokes ? { drawings: { strokes, note: '這塊白板有畫筆筆跡（可能是手寫字），這裡讀不到，請用 view_board 看圖' } } : {}),
+        },
+    }
 }
 
 export function searchCards(boards: BoardRecord[], query: string) {
