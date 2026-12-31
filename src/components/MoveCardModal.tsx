@@ -10,9 +10,12 @@ interface MoveCardModalProps {
     onClose: () => void
     /** 排除的板（通常是來源板，避免移到自己） */
     excludeBoardId?: string
+    /** 收件匣用：字放大（收件匣裡最小 14px，規格 2026-12-26） */
+    large?: boolean
 }
 
-export function MoveCardModal({ boards, onSelect, onClose, excludeBoardId }: MoveCardModalProps) {
+export function MoveCardModal({ boards, onSelect, onClose, excludeBoardId, large }: MoveCardModalProps) {
+    const fs = large ? { title: 18, item: 16, button: 16 } : { title: 14, item: 13, button: 13 }
     const targets = boards.filter(b => !b.isHome && !b.isInbox && b.status !== 'archived' && b.id !== excludeBoardId)
 
     const bg = T.bgPanel
@@ -34,22 +37,22 @@ export function MoveCardModal({ boards, onSelect, onClose, excludeBoardId }: Mov
             <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.3)', zIndex: Z_MODAL_BACKDROP }} />
             <div style={{
                 position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
-                background: bg, borderRadius: 12, width: 300, maxHeight: '60vh',
+                background: bg, borderRadius: 12, width: large ? 380 : 300, maxHeight: '60vh',
                 boxShadow: '0 12px 40px rgba(0,0,0,0.2)', zIndex: Z_MODAL,
                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
                 border: `1px solid ${borderColor}`,
             }}>
-                <div style={{ padding: '13px 16px', borderBottom: `1px solid ${borderColor}`, fontSize: 14, fontWeight: 600, color: textColor, flexShrink: 0 }}>
+                <div style={{ padding: '13px 16px', borderBottom: `1px solid ${borderColor}`, fontSize: fs.title, fontWeight: 600, color: textColor, flexShrink: 0 }}>
                     📦 移到白板
                 </div>
                 <div style={{ overflowY: 'auto', padding: '4px 0' }}>
                     {targets.length === 0 ? (
-                        <div style={{ padding: '20px', fontSize: 13, color: mutedColor, textAlign: 'center' }}>尚無可移動的白板</div>
+                        <div style={{ padding: '20px', fontSize: fs.item, color: mutedColor, textAlign: 'center' }}>尚無可移動的白板</div>
                     ) : targets.map(b => (
                         <div
                             key={b.id}
                             onClick={() => { onSelect(b.id); onClose() }}
-                            style={{ padding: '9px 16px', fontSize: 13, cursor: 'pointer', color: textColor, display: 'flex', alignItems: 'center', gap: 8 }}
+                            style={{ padding: large ? '12px 16px' : '9px 16px', fontSize: fs.item, cursor: 'pointer', color: textColor, display: 'flex', alignItems: 'center', gap: 8 }}
                             onMouseEnter={e => (e.currentTarget.style.background = hoverBg)}
                             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                         >
@@ -62,7 +65,7 @@ export function MoveCardModal({ boards, onSelect, onClose, excludeBoardId }: Mov
                     ))}
                 </div>
                 <div style={{ padding: '8px 16px', borderTop: `1px solid ${borderColor}`, flexShrink: 0 }}>
-                    <button onClick={onClose} style={{ width: '100%', padding: '7px', borderRadius: 8, border: `1px solid ${borderColor}`, cursor: 'pointer', fontSize: 13, background: 'transparent', color: textColor }}>取消</button>
+                    <button onClick={onClose} style={{ width: '100%', padding: '7px', borderRadius: 8, border: `1px solid ${borderColor}`, cursor: 'pointer', fontSize: fs.button, background: 'transparent', color: textColor }}>取消</button>
                 </div>
             </div>
         </>

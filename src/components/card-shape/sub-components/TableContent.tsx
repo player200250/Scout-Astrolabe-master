@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { useEditor } from 'tldraw'
+import { useEditor, useValue } from 'tldraw'
 import {
     DndContext, closestCenter, PointerSensor, useSensor, useSensors,
     type DragEndEvent,
@@ -9,10 +9,17 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import type { TLCardShape, TableRow } from '../type/CardShape'
 import { T } from '../../../theme/tokens'
+import { useCardClick } from '../useCardClick'
 
 interface TableContentProps {
     shape: TLCardShape
+    /** 收件匣詳情：沒有選取卡片的概念，直接可以編輯 */
+    inInbox?: boolean
 }
+
+const ROW_HEIGHT = 36
+/** 刪到剩一列時的高度：標題列 40 ＋「新增列」32 ＋邊框 */
+const MIN_HEIGHT = 74
 
 function genId() {
     return `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
@@ -52,8 +59,15 @@ function SortableRow({ id, onMouseEnter, onMouseLeave, children }: {
     )
 }
 
-export function TableContent({ shape }: TableContentProps) {
+export function TableContent({ shape, inInbox = false }: TableContentProps) {
     const editor = useEditor()
+    const cardClick = useCardClick(editor, shape.id, inInbox)
+    // × 和拖曳把手只在卡片選取後出現：沒選取時誤點會直接刪掉一列
+    const isActive = useValue('table active', () => inInbox || editor.getSelectedShapeIds().includes(shape.id), [editor, shape.id, inInbox])
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const tableRef = useRef<HTMLTableElement>(null)
+    /** 表格下方還空著多少（負數＝超出、要捲動）；拉高過的卡片才會是正的 */
+    const slack = useCallback(() => (scrollRef.current?.clientHeight ?? 0) - (tableRef.current?.offsetHeight ?? 0), [])
     const p = shape.props
     const cols = p.tableCols ?? 3
     // 未設視為開啟（向後相容：既有表格維持首列標題樣式）
@@ -66,25 +80,29 @@ export function TableContent({ shape }: TableContentProps) {
     const inputRef = useRef<HTMLInputElement>(null)
     // Prevents onBlur from clearing editingCell when navigating cell-to-cell
     const navigatingRef = useRef(false)
+    const byKeyRef = useRef(false)
 
     useEffect(() => {
         if (editingCell && inputRef.current) {
             inputRef.current.focus()
-            inputRef.current.select()
+            // 用點的：游標放最後，免得一打字就把整格蓋掉；用 Tab／Enter 跳過來的：全選，方便重打
+            if (byKeyRef.current) inputRef.current.select()
+            else inputRef.current.setSelectionRange(inputRef.current.value.length, inputRef.current.value.length)
+            byKeyRef.current = false
         }
     }, [editingCell])
 
     const enterCell = useCallback((rowIdx: number, colIdx: number) => {
         navigatingRef.current = true
-        editor.setEditingShape(shape.id)
+        if (!inInbox) editor.setEditingShape(shape.id)
         setEditingCell({ rowIdx, colIdx })
         requestAnimationFrame(() => { navigatingRef.current = false })
-    }, [editor, shape.id])
+    }, [editor, shape.id, inInbox])
 
     const exitEditing = useCallback(() => {
         setEditingCell(null)
-        editor.setEditingShape(null)
-    }, [editor])
+        if (!inInbox) editor.setEditingShape(null)
+    }, [editor, inInbox])
 
     const handleCellBlur = useCallback(() => {
         if (navigatingRef.current) return
@@ -115,6 +133,7 @@ export function TableContent({ shape }: TableContentProps) {
             }
             navigatingRef.current = true
             requestAnimationFrame(() => { navigatingRef.current = false })
+            byKeyRef.current = true
             setEditingCell({ rowIdx: newRow, colIdx: newCol })
         } else if (e.key === 'Enter') {
             e.preventDefault()
@@ -122,6 +141,7 @@ export function TableContent({ shape }: TableContentProps) {
             if (newRow >= tableData.length) newRow = 0
             navigatingRef.current = true
             requestAnimationFrame(() => { navigatingRef.current = false })
+            byKeyRef.current = true
             setEditingCell({ rowIdx: newRow, colIdx })
         } else if (e.key === 'Escape') {
             e.preventDefault()
@@ -132,9 +152,11 @@ export function TableContent({ shape }: TableContentProps) {
     const deleteRow = useCallback((rowIdx: number) => {
         if (tableData.length <= 1) return
         const newData = tableData.filter((_, ri) => ri !== rowIdx)
-        const newH = 40 + (newData.length - 1) * 36 + 32
+        // 剛好貼合才跟著縮；使用者拉高過的卡片維持原高
+        const rowH = tableRef.current?.rows[rowIdx]?.offsetHeight ?? ROW_HEIGHT
+        const newH = slack() > 2 ? p.h : Math.max(MIN_HEIGHT, p.h - rowH)
         editor.updateShape({ id: shape.id, type: 'card', props: { tableData: newData, h: newH } })
-    }, [editor, shape.id, tableData])
+    }, [editor, shape.id, tableData, p.h, slack])
 
     const addRow = useCallback(() => {
         const newRow: TableRow = {
@@ -142,9 +164,10 @@ export function TableContent({ shape }: TableContentProps) {
             cells: Array.from({ length: cols }, () => ({ id: `cell_${genId()}`, content: '' }))
         }
         const newData = [...tableData, newRow]
-        const newH = 40 + (newData.length - 1) * 36 + 32
+        // 只長不縮：空位夠放就不動，不夠才長高
+        const newH = p.h + Math.max(0, ROW_HEIGHT + 1 - slack())
         editor.updateShape({ id: shape.id, type: 'card', props: { tableData: newData, h: newH } })
-    }, [editor, shape.id, tableData, cols])
+    }, [editor, shape.id, tableData, cols, p.h, slack])
 
     // distance 約束：純點擊（進格編輯）不會誤觸發拖曳
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
@@ -165,20 +188,20 @@ export function TableContent({ shape }: TableContentProps) {
     const headerBg = T.bgHover
     const oddRowBg = T.bgApp
     const textColor = T.textPrimary
-    const mutedColor = T.textMuted
+    const mutedColor = T.textSecondary
 
     return (
         <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+            <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleRowDragEnd}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                    <table ref={tableRef} style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
                         <tbody>
                             <SortableContext items={tableData.map(r => r.id)} strategy={verticalListSortingStrategy}>
                                 {tableData.map((row, rowIdx) => {
                                     const isHeader = headerRow && rowIdx === 0
                                     const isOdd = rowIdx % 2 === 1
                                     const rowBg = isHeader ? headerBg : isOdd ? oddRowBg : (T.bgPanel)
-                                    const showRowControls = hoveredRow === rowIdx && tableData.length > 1
+                                    const showRowControls = isActive && hoveredRow === rowIdx && tableData.length > 1
 
                                     return (
                                         <SortableRow
@@ -192,11 +215,8 @@ export function TableContent({ shape }: TableContentProps) {
                                                 return (
                                                     <td
                                                         key={cell.id}
-                                                        onPointerDown={(e) => {
-                                                            if (!editor.getSelectedShapeIds().includes(shape.id)) return
-                                                            e.stopPropagation()
-                                                            enterCell(rowIdx, colIdx)
-                                                        }}
+                                                        title={cell.content || undefined}
+                                                        onPointerDown={(e) => cardClick(e, () => enterCell(rowIdx, colIdx))}
                                                         style={{
                                                             background: rowBg,
                                                             border: `1px solid ${borderColor}`,
@@ -222,7 +242,7 @@ export function TableContent({ shape }: TableContentProps) {
                                                                     outlineOffset: -2,
                                                                     background: T.accentBg,
                                                                     padding: '0 12px',
-                                                                    fontSize: 13,
+                                                                    fontSize: 16,
                                                                     fontWeight: isHeader ? 500 : 400,
                                                                     color: textColor,
                                                                     boxSizing: 'border-box',
@@ -232,12 +252,11 @@ export function TableContent({ shape }: TableContentProps) {
                                                         ) : (
                                                             <div style={{
                                                                 padding: colIdx === 0 ? '0 12px 0 18px' : '0 12px',
-                                                                fontSize: 13,
+                                                                fontSize: 16,
                                                                 fontWeight: isHeader ? 500 : 400,
                                                                 color: textColor,
-                                                                height: '100%',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
+                                                                // 不用 flex：flex 容器裡的文字不會出現「…」
+                                                                lineHeight: '35px',
                                                                 overflow: 'hidden',
                                                                 textOverflow: 'ellipsis',
                                                                 whiteSpace: 'nowrap',
@@ -268,7 +287,8 @@ export function TableContent({ shape }: TableContentProps) {
                                                         )}
                                                         {colIdx === cols - 1 && showRowControls && (
                                                             <button
-                                                                onPointerDown={(e) => { e.stopPropagation(); deleteRow(rowIdx) }}
+                                                                onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); deleteRow(rowIdx) }}
+                                                                title="刪除這一列"
                                                                 style={{
                                                                     position: 'absolute', right: 4,
                                                                     top: '50%', transform: 'translateY(-50%)',
@@ -297,19 +317,14 @@ export function TableContent({ shape }: TableContentProps) {
             <div
                 onMouseEnter={() => setIsHoveringFooter(true)}
                 onMouseLeave={() => setIsHoveringFooter(false)}
-                onPointerDown={(e) => {
-                    if (!editor.getSelectedShapeIds().includes(shape.id)) return
-                    e.stopPropagation()
-                    addRow()
-                }}
-                onPointerUp={(e) => e.stopPropagation()}
+                onPointerDown={(e) => cardClick(e, addRow)}
                 style={{
                     height: 32, flexShrink: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     cursor: 'pointer',
                     borderTop: `1px solid ${borderColor}`,
                     color: isHoveringFooter ? '#3b82f6' : mutedColor,
-                    fontSize: 12, fontWeight: 500,
+                    fontSize: 14, fontWeight: 500,
                     background: isHoveringFooter ? (T.accentBg) : 'transparent',
                     transition: 'color 0.15s, background 0.15s',
                     userSelect: 'none',

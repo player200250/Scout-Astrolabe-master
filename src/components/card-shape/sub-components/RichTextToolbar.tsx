@@ -53,6 +53,7 @@ export function RichTextToolbar({ tiptap, style, trailing }: { tiptap: Editor | 
 
     return (
         <div
+            className="rich-text-toolbar"
             onPointerDown={(e) => e.stopPropagation()}
             style={{
                 display: 'flex',

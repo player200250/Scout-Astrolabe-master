@@ -1,15 +1,12 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import { useEditor } from 'tldraw'
+import { useEditor, useValue } from 'tldraw'
 import type { TLCardShape, ColorSwatch } from '../type/CardShape'
-import { getContrastColor } from '../../../utils/colorSwatchUtils'
+import { getContrastColor, normalizeHex } from '../../../utils/colorSwatchUtils'
 import { T } from '../../../theme/tokens'
+import { useCardClick } from '../useCardClick'
 
 function genId() {
     return `sw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-}
-
-function isValidHex(s: string): boolean {
-    return /^#[0-9A-Fa-f]{6}$/.test(s)
 }
 
 function computeH(count: number) {
@@ -20,10 +17,15 @@ type PickerState = { mode: 'add' } | { mode: 'edit'; swatchId: string }
 
 interface ColorSwatchContentProps {
     shape: TLCardShape
+    /** 收件匣詳情：沒有選取卡片的概念，直接可以編輯 */
+    inInbox?: boolean
 }
 
-export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
+export function ColorSwatchContent({ shape, inInbox = false }: ColorSwatchContentProps) {
     const editor = useEditor()
+    const cardClick = useCardClick(editor, shape.id, inInbox)
+    // × 只在卡片選取後出現：沒選取時誤點會直接刪掉顏色
+    const isActive = useValue('swatch active', () => inInbox || editor.getSelectedShapeIds().includes(shape.id), [editor, shape.id, inInbox])
     const swatches = useMemo(() => (shape.props.swatches ?? []) as ColorSwatch[], [shape.props.swatches])
     const mainSwatch = swatches[0]
     const extraSwatches = swatches.slice(1)
@@ -33,6 +35,7 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
     const [pickerName, setPickerName] = useState('')
     const [footerHovered, setFooterHovered] = useState(false)
     const [hoveredSwatchId, setHoveredSwatchId] = useState<string | null>(null)
+    const validHex = normalizeHex(pickerHex)
     const hexInputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
@@ -41,14 +44,14 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
 
     // Close picker when shape is deselected
     useEffect(() => {
-        if (!pickerState) return
+        if (!pickerState || inInbox) return
         const cleanup = editor.store.listen(() => {
             if (!editor.getSelectedShapeIds().includes(shape.id)) {
                 setPickerState(null)
             }
         }, { scope: 'session' })
         return cleanup
-    }, [editor, shape.id, pickerState])
+    }, [editor, shape.id, pickerState, inInbox])
 
     const openAdd = useCallback(() => {
         setPickerHex('#3B82F6')
@@ -65,15 +68,16 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
     const closePicker = useCallback(() => setPickerState(null), [])
 
     const confirmPicker = useCallback(() => {
-        const hex = pickerHex.trim().toUpperCase()
-        if (!isValidHex(hex)) return
+        const hex = normalizeHex(pickerHex)
+        if (!hex) return
 
         if (pickerState?.mode === 'add') {
             if (swatches.length >= 8) return
             const newSwatches = [...swatches, { id: genId(), hex, name: pickerName.trim() }]
             editor.updateShape({
                 id: shape.id, type: 'card',
-                props: { swatches: newSwatches, h: computeH(newSwatches.length) },
+                // 只長不縮：使用者拉高過的卡片維持原高
+                props: { swatches: newSwatches, h: Math.max(shape.props.h, computeH(newSwatches.length)) },
             })
         } else if (pickerState?.mode === 'edit') {
             const newSwatches = swatches.map(s =>
@@ -82,18 +86,16 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
             editor.updateShape({ id: shape.id, type: 'card', props: { swatches: newSwatches } })
         }
         closePicker()
-    }, [pickerState, pickerHex, pickerName, swatches, shape.id, editor, closePicker])
+    }, [pickerState, pickerHex, pickerName, swatches, shape.id, shape.props.h, editor, closePicker])
 
     const deleteSwatch = useCallback((swatchId: string) => {
         if (swatches.length <= 1) return
         const newSwatches = swatches.filter(s => s.id !== swatchId)
         editor.updateShape({
             id: shape.id, type: 'card',
-            props: { swatches: newSwatches, h: computeH(newSwatches.length) },
+            props: { swatches: newSwatches, h: shape.props.h > computeH(swatches.length) ? shape.props.h : computeH(newSwatches.length) },
         })
-    }, [swatches, shape.id, editor])
-
-    const isShapeSelected = () => editor.getSelectedShapeIds().includes(shape.id)
+    }, [swatches, shape.id, shape.props.h, editor])
 
     if (!mainSwatch) return null
 
@@ -101,7 +103,7 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
     const mainTextColor = getContrastColor(mainHex)
     const border = T.borderLight
     const textColor = T.textPrimary
-    const mutedColor = T.textMuted
+    const mutedColor = T.textSecondary
     const pickerBg = T.bgPanel
     const pickerBorder = T.borderLight
     const inputBg = T.bgApp
@@ -119,18 +121,13 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                     alignItems: 'center', justifyContent: 'center',
                     cursor: 'pointer', userSelect: 'none',
                 }}
-                onPointerDown={(e) => {
-                    if (!isShapeSelected()) return
-                    e.stopPropagation()
-                    openEdit(mainSwatch)
-                }}
-                onPointerUp={(e) => e.stopPropagation()}
+                onPointerDown={(e) => cardClick(e, () => openEdit(mainSwatch))}
             >
-                <div style={{ fontSize: 15, fontWeight: 700, color: mainTextColor, letterSpacing: '0.06em', fontFamily: 'monospace' }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: mainTextColor, letterSpacing: '0.06em', fontFamily: 'monospace' }}>
                     {mainHex}
                 </div>
                 {mainSwatch.name && (
-                    <div style={{ fontSize: 11, color: mainTextColor, opacity: 0.75, marginTop: 4 }}>
+                    <div style={{ fontSize: 15, color: mainTextColor, opacity: 0.85, marginTop: 4 }}>
                         {mainSwatch.name}
                     </div>
                 )}
@@ -148,28 +145,23 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                         }}
                         onMouseEnter={() => setHoveredSwatchId(swatch.id)}
                         onMouseLeave={() => setHoveredSwatchId(null)}
-                        onPointerDown={(e) => {
-                            if (!isShapeSelected()) return
-                            e.stopPropagation()
-                            openEdit(swatch)
-                        }}
-                        onPointerUp={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => cardClick(e, () => openEdit(swatch))}
                     >
                         <div style={{ width: 40, height: '100%', flexShrink: 0, backgroundColor: swatch.hex }} />
                         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', overflow: 'hidden' }}>
-                            <span style={{ fontFamily: 'monospace', fontSize: 12, color: textColor, fontWeight: 600, flexShrink: 0 }}>
+                            <span style={{ fontFamily: 'monospace', fontSize: 15, color: textColor, fontWeight: 600, flexShrink: 0 }}>
                                 {swatch.hex}
                             </span>
                             {swatch.name && (
-                                <span style={{ fontSize: 12, color: mutedColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                <span title={swatch.name} style={{ fontSize: 15, color: mutedColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {swatch.name}
                                 </span>
                             )}
                         </div>
-                        {hoveredSwatchId === swatch.id && swatches.length > 1 && (
+                        {isActive && hoveredSwatchId === swatch.id && swatches.length > 1 && (
                             <button
-                                onPointerDown={(e) => { e.stopPropagation(); deleteSwatch(swatch.id) }}
-                                onPointerUp={(e) => e.stopPropagation()}
+                                onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); deleteSwatch(swatch.id) }}
+                                title="刪除這個顏色"
                                 style={{
                                     width: 24, height: 24, borderRadius: 4, border: 'none',
                                     background: 'none', cursor: 'pointer',
@@ -190,18 +182,13 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                 <div
                     onMouseEnter={() => setFooterHovered(true)}
                     onMouseLeave={() => setFooterHovered(false)}
-                    onPointerDown={(e) => {
-                        if (!isShapeSelected()) return
-                        e.stopPropagation()
-                        openAdd()
-                    }}
-                    onPointerUp={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => cardClick(e, openAdd)}
                     style={{
                         height: 40, flexShrink: 0,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         borderTop: `1px solid ${border}`,
                         color: footerHovered ? '#3b82f6' : mutedColor,
-                        fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                        fontSize: 14, fontWeight: 500, cursor: 'pointer',
                         background: footerHovered ? (T.accentBg) : 'transparent',
                         transition: 'color 0.15s, background 0.15s',
                         userSelect: 'none',
@@ -215,7 +202,8 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
             {pickerState && (
                 <div
                     style={{
-                        position: 'absolute', left: 0, right: 0, bottom: 0,
+                        // 白板：蓋在卡片下半部；收件匣的卡片跟著內容長高，要排在下面，不然上緣會被裁掉
+                        position: inInbox ? 'relative' : 'absolute', left: 0, right: 0, bottom: 0, flexShrink: 0,
                         background: pickerBg,
                         borderTop: `1px solid ${pickerBorder}`,
                         padding: '10px 12px 12px',
@@ -230,7 +218,7 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                         <input
                             type="color"
-                            value={isValidHex(pickerHex) ? pickerHex.toLowerCase() : '#3b82f6'}
+                            value={validHex?.toLowerCase() ?? '#3b82f6'}
                             onChange={(e) => setPickerHex(e.target.value.toUpperCase())}
                             style={{
                                 width: 36, height: 32, borderRadius: 6,
@@ -250,9 +238,9 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                             placeholder="#000000"
                             style={{
                                 flex: 1, height: 32, borderRadius: 6,
-                                border: `1px solid ${isValidHex(pickerHex) ? pickerBorder : '#ef4444'}`,
+                                border: `1px solid ${validHex ? pickerBorder : '#ef4444'}`,
                                 background: inputBg, color: textColor,
-                                padding: '0 8px', fontSize: 13,
+                                padding: '0 8px', fontSize: 15, minWidth: 0,
                                 outline: 'none', fontFamily: 'monospace',
                                 boxSizing: 'border-box',
                             }}
@@ -270,28 +258,29 @@ export function ColorSwatchContent({ shape }: ColorSwatchContentProps) {
                             width: '100%', height: 30, borderRadius: 6, marginBottom: 10,
                             border: `1px solid ${pickerBorder}`,
                             background: inputBg, color: textColor,
-                            padding: '0 8px', fontSize: 12,
+                            padding: '0 8px', fontSize: 15,
                             outline: 'none', boxSizing: 'border-box',
                         }}
                     />
-                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                        {!validHex && <span style={{ flex: 1, fontSize: 13, color: '#ef4444' }}>要 3 或 6 碼，例 3B82F6</span>}
                         <button
                             onClick={closePicker}
                             style={{
-                                padding: '5px 14px', borderRadius: 7, fontSize: 12,
+                                padding: '5px 14px', borderRadius: 7, fontSize: 14, flexShrink: 0,
                                 border: `1px solid ${pickerBorder}`,
                                 background: 'transparent', color: textColor, cursor: 'pointer',
                             }}
                         >取消</button>
                         <button
                             onClick={confirmPicker}
-                            disabled={!isValidHex(pickerHex)}
+                            disabled={!validHex}
                             style={{
-                                padding: '5px 14px', borderRadius: 7, fontSize: 12, fontWeight: 600,
+                                padding: '5px 14px', borderRadius: 7, fontSize: 14, fontWeight: 600, flexShrink: 0,
                                 border: 'none',
-                                background: isValidHex(pickerHex) ? '#3b82f6' : (T.bgMuted),
-                                color: isValidHex(pickerHex) ? '#fff' : (T.textMuted),
-                                cursor: isValidHex(pickerHex) ? 'pointer' : 'not-allowed',
+                                background: validHex ? '#3b82f6' : (T.bgMuted),
+                                color: validHex ? '#fff' : (T.textMuted),
+                                cursor: validHex ? 'pointer' : 'not-allowed',
                             }}
                         >確認</button>
                     </div>

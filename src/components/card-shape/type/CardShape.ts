@@ -64,8 +64,9 @@ export function cardBackground(color: CardColor | undefined, isDark: boolean): s
 
 export type StickyColor = 'yellow' | 'green' | 'blue' | 'pink' | 'orange'
 
-export const STICKY_COLORS: Record<StickyColor, { bg: string; darkBg: string; label: string }> = {
-    yellow: { bg: '#FEF08A', darkBg: '#CA8A04', label: '黃' },
+/** 黃的 darkBg 原本是 #CA8A04，配夜間淺字對比只有約 2.4；改深後 5 以上。選單圖示仍用原本的黃（icon）。 */
+export const STICKY_COLORS: Record<StickyColor, { bg: string; darkBg: string; icon?: string; label: string }> = {
+    yellow: { bg: '#FEF08A', darkBg: '#854D0E', icon: '#CA8A04', label: '黃' },
     green:  { bg: '#BBF7D0', darkBg: '#15803D', label: '綠' },
     blue:   { bg: '#BAE6FD', darkBg: '#0369A1', label: '藍' },
     pink:   { bg: '#FBCFE8', darkBg: '#BE185D', label: '粉' },

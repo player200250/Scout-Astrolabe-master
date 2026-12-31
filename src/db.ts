@@ -71,6 +71,8 @@ db.version(7)
 db.version(8).stores({ snapshots: 'id', boards: 'id, deletedAt, folderId', backups: 'id, timestamp', templates: 'id, createdAt', deletedCards: 'id, deletedAt, boardId, shapeId' })
 // v9：N19 白板模板（整塊 snapshot 存為可複用模板）
 db.version(9).stores({ snapshots: 'id', boards: 'id, deletedAt, folderId', backups: 'id, timestamp', templates: 'id, createdAt', deletedCards: 'id, deletedAt, boardId, shapeId', boardTemplates: 'id, createdAt' })
+// v10：收件匣「已處理」紀錄（開發 5）。只留 3 天，不進備份、不同步（卡片本身在白板 snapshot 裡，這只是去向）
+db.version(10).stores({ snapshots: 'id', boards: 'id, deletedAt, folderId', backups: 'id, timestamp', templates: 'id, createdAt', deletedCards: 'id, deletedAt, boardId, shapeId', boardTemplates: 'id, createdAt', inboxLog: 'id, at' })
 
 // 每份備份都是「全部白板的完整 snapshot（含 base64 圖片）」的複製。
 // 原本保留 30 份 → 一個含圖片的 vault 會被複製 30 次，輕易把 IndexedDB 撐到數 GB、

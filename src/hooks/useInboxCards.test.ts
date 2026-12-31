@@ -43,7 +43,25 @@ describe('handleMoveCardsToBoard', () => {
     it('搬回收件匣：不放暫存區（收件匣沒有暫存區面板）', () => {
         const { move, get } = setup([board('inbox', [], { isInbox: true }), board('b', ['shape:a'])])
         expect(move(['shape:a'], 'inbox', 'b')).toBe(1)
-        expect(getSnapshotStore(get('inbox').snapshot!)['shape:a'].meta).toEqual({ createdAt: 1 })
+        // 收件匣沒有暫存區：一律標成不是暫存卡（從別塊板的暫存區拿回來時，原本的 staged:true 要清掉）
+        expect(getSnapshotStore(get('inbox').snapshot!)['shape:a'].meta).toEqual({ createdAt: 1, staged: false })
+    })
+
+    it('收件匣「復原移到白板」：從目標板暫存區拿回來，不再是暫存卡', () => {
+        const { move, get } = setup([board('inbox', [], { isInbox: true }), board('b', ['shape:a'])])
+        const bSnap = get('b').snapshot!
+        ;(getSnapshotStore(bSnap)['shape:a'] as { meta: Record<string, unknown> }).meta = { createdAt: 1, staged: true, stagedAt: 5, stagedFrom: '📥 收件匣' }
+        expect(move(['shape:a'], 'inbox', 'b')).toBe(1)
+        expect(getSnapshotStore(get('inbox').snapshot!)['shape:a'].meta).toMatchObject({ staged: false })
+    })
+
+    it('帶 editor 裡最新的 shape：用它，不用還沒存檔的舊 snapshot（也接受還沒存檔的新卡）', () => {
+        const { move, get } = setup([board('inbox', ['shape:a'], { isInbox: true }), board('b', [])])
+        const live = { 'shape:a': { ...getSnapshotStore(get('inbox').snapshot!)['shape:a'], props: { type: 'text', text: '<p>剛打的字</p>' } } }
+        expect(move(['shape:a'], 'b', 'inbox', live)).toBe(1)
+        expect(getSnapshotStore(get('b').snapshot!)['shape:a'].props).toMatchObject({ text: '<p>剛打的字</p>' })
+        const fresh = { 'shape:new': { ...live['shape:a'], id: 'shape:new' } }
+        expect(move(['shape:new'], 'b', 'inbox', fresh)).toBe(1)
     })
 
     it('目標板不在或在垃圾桶：整個不動（以前會照樣從來源刪掉）', () => {

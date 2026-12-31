@@ -87,6 +87,21 @@ export const T = {
     // 圓角
     radiusSm: 'var(--radius-sm)',
     radiusCard: 'var(--radius-card)',
+
+    // 收件匣（開發 5）
+    inboxDetailBg: 'var(--inbox-detail-bg)',
+    inboxListBg: 'var(--inbox-list-bg)',
+    inboxBorder: 'var(--inbox-border)',
+    inboxTitle: 'var(--inbox-title)',
+    inboxBody: 'var(--inbox-body)',
+    inboxMuted: 'var(--inbox-muted)',
+    inboxSelected: 'var(--inbox-selected)',
+    inboxHover: 'var(--inbox-hover)',
+    inboxDanger: 'var(--inbox-danger)',
+    inboxKeepBg: 'var(--inbox-keep-bg)',
+    inboxKeepText: 'var(--inbox-keep-text)',
+    inboxPrimary: 'var(--inbox-primary)',
+    inboxTag: 'var(--inbox-tag)',
 } as const
 
 export type TokenName = keyof typeof T

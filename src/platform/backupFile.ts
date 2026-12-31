@@ -93,3 +93,22 @@ export async function writeDiskBackup(): Promise<void> {
     const res = await api.writeBackupFile(payload.json, payload.imageNames)
     if (!res.written && res.reason !== 'throttled') console.warn('[backup] 硬碟備份沒寫成：', res.reason)
 }
+
+/**
+ * 刪資料前用：確定硬碟上有一份「現在」的備份。剛寫成，或幾分鐘內寫過被節流，都算有；
+ * 不是桌面版、空間不夠、寫失敗都回 false（呼叫端就不要刪）。
+ */
+export async function ensureDiskBackup(): Promise<boolean> {
+    const api = window.electronAPI
+    if (!api?.writeBackupFile) return false
+    try {
+        const boards: BoardRecord[] = await db.table('boards').toArray()
+        const payload = buildDiskBackup(boards)
+        if (!payload) return false
+        const res = await api.writeBackupFile(payload.json, payload.imageNames)
+        return res.written || res.reason === 'throttled'
+    } catch (err) {
+        console.error('[backup] ensureDiskBackup 失敗：', err)
+        return false
+    }
+}

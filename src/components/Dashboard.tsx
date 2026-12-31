@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import type { BoardRecord } from '../db'
 import { getCardShapes } from '../utils/snapshot'
+import { inboxActiveCount, inboxActiveShapeIds } from '../utils/inboxModel'
 import { boardHasLiveTasks } from '../utils/todoScan'
 import { getTodayStr, formatRelativeDate, toDateStr, getISOWeekNumber } from '../utils/date'
 import { stripHtml } from '../utils/stringUtils'
@@ -68,7 +69,8 @@ export function Dashboard({
     const journalBoard = useMemo(() => boards.find(b => b.isJournal) ?? null, [boards])
 
     const stats = useMemo(() => {
-        const inboxCount = inboxBoard ? getCardShapes(inboxBoard.snapshot).length : 0
+        // 不含延後中、已轉成任務的（收件匣新版，開發 5）
+        const inboxCount = inboxBoard ? inboxActiveCount(inboxBoard.snapshot, todayStr) : 0
         let overdueCount = 0
         let todayCount = 0
         let weekDoneCount = 0
@@ -126,10 +128,14 @@ export function Dashboard({
         [boards]
     )
 
-    const inboxPreviews = useMemo(() =>
-        inboxBoard ? getCardShapes(inboxBoard.snapshot).slice(0, INBOX_PREVIEW_COUNT) : [],
-        [inboxBoard]
-    )
+    // 跟收件匣清單同一個順序，不含延後中的
+    const inboxPreviews = useMemo(() => {
+        if (!inboxBoard) return []
+        const byId = new Map(getCardShapes(inboxBoard.snapshot).map(s => [s.id, s]))
+        return inboxActiveShapeIds(inboxBoard.snapshot, todayStr)
+            .slice(0, INBOX_PREVIEW_COUNT)
+            .flatMap(id => byId.get(id) ?? [])
+    }, [inboxBoard, todayStr])
 
     const bg = T.bgApp
     const cardBg = T.bgPanel

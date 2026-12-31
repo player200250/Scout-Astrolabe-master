@@ -35,6 +35,7 @@ export function BacklinksPanel({ shapeId, htmlContent }: BacklinksPanelProps) {
     return (
         <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10 }}>
             <div
+                data-backlinks-bar
                 onPointerDown={e => { e.stopPropagation(); e.preventDefault(); setExpanded(v => !v) }}
                 style={{
                     padding: '3px 12px 4px',

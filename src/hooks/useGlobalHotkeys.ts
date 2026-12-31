@@ -34,7 +34,8 @@ export const HOTKEYS: readonly HotkeyBinding[] = [
     { key: 'g', shift: true, action: { type: 'toggle', panel: 'knowledgeGraph' } },
     { key: 'l', shift: true, action: { type: 'toggle', panel: 'cardLibrary' } },
     { key: 't', shift: true, action: { type: 'toggle', panel: 'trash' } },
-    { key: 'e', shift: true, action: { type: 'toggle', panel: 'inboxTriage' } },
+    // 收件匣新版（開發 5）把整理模式併進收件匣：Ctrl+Shift+E 改成打開收件匣
+    { key: 'e', shift: true, action: { type: 'goToInbox' } },
     { key: ' ', shift: false, action: { type: 'toggle', panel: 'quickCapture' } },
     { key: 'p', shift: false, action: { type: 'open', panel: 'quickSwitcher' } },
     { key: 'k', shift: false, action: { type: 'toggle', panel: 'commandPalette' } },

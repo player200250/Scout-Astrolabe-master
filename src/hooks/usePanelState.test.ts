@@ -71,14 +71,14 @@ describe('showOnlyPanel', () => {
     const closed = Object.fromEntries(PANEL_NAMES.map(n => [n, false])) as Parameters<typeof showOnlyPanel>[0]
 
     it('關掉會蓋住它的面板，再開指定的', () => {
-        const next = showOnlyPanel({ ...closed, inboxTriage: true, taskCenter: true }, 'dataSafety')
+        const next = showOnlyPanel({ ...closed, trash: true, taskCenter: true }, 'dataSafety')
         expect(next.dataSafety).toBe(true)
-        expect(next.inboxTriage).toBe(false)
+        expect(next.trash).toBe(false)
         expect(next.taskCenter).toBe(false)
     })
 
     it('有打到一半的東西的面板不關', () => {
-        const next = showOnlyPanel({ ...closed, quickCapture: true, reviewCenter: true, tagManager: true }, 'inboxTriage')
+        const next = showOnlyPanel({ ...closed, quickCapture: true, reviewCenter: true, tagManager: true }, 'dataSafety')
         expect(next.quickCapture).toBe(true)
         expect(next.reviewCenter).toBe(true)
         expect(next.tagManager).toBe(true)

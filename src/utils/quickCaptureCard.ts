@@ -38,6 +38,8 @@ export function appendQuickCaptureCard(
     todo?: TodoCardSpec,
     /** grid＝收件匣網格（預設）；beside＝既有內容右側、對齊最上緣，保證不和任何卡重疊（一般白板用） */
     place: 'grid' | 'beside' = 'grid',
+    /** 額外的 meta（例如 MCP 新增的卡記 source: 'claude'，收件匣據此分「Claude 放的」） */
+    extraMeta?: Record<string, unknown>,
 ): QuickCaptureResult {
     const snap = toMutableSnapshot(snapshot)
     const store = snap.document.store
@@ -52,7 +54,7 @@ export function appendQuickCaptureCard(
     store[shapeId] = {
         typeName: 'shape', id: shapeId, type: 'card',
         x, y, rotation: 0, index: newIndex,
-        parentId: pageId, isLocked: false, opacity: 1, meta: stampCreated({}, Date.now()),
+        parentId: pageId, isLocked: false, opacity: 1, meta: stampCreated({ ...(extraMeta ?? {}) }, Date.now()),
         props: {
             ...cardKindProps(text, todo),
             image: null, url: '',

@@ -29,7 +29,7 @@ describe('matchHotkey', () => {
         expect(shift('g')).toEqual({ type: 'toggle', panel: 'knowledgeGraph' })
         expect(shift('l')).toEqual({ type: 'toggle', panel: 'cardLibrary' })
         expect(shift('t')).toEqual({ type: 'toggle', panel: 'trash' })
-        expect(shift('e')).toEqual({ type: 'toggle', panel: 'inboxTriage' })
+        expect(shift('e')).toEqual({ type: 'goToInbox' })
         expect(shift('i')).toEqual({ type: 'goToInbox' })
     })
 

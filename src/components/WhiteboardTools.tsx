@@ -2,7 +2,6 @@ import React, { useCallback, useContext, useEffect, useRef, useState, useMemo } 
 import { useEditor, getSnapshot, loadSnapshot, exportToBlob, createShapeId } from 'tldraw'
 import type { TLEditorSnapshot, TLShapeId } from 'tldraw'
 import { jsPDF } from 'jspdf'
-import { db } from '../db'
 import type { BoardRecord } from '../db'
 import TldrawToolPanel, { type CardCreators } from './TldrawToolPanel'
 import { useContextMenu } from '../hooks/useContextMenu'
@@ -12,17 +11,18 @@ import { exportJSON, importJSON } from '../utils/boardExport'
 import { exportBoardToMarkdown, exportSelectedToMarkdown } from '../utils/exportMarkdown'
 import { looksLikeMarkdown, markdownTitle, markdownToHtml } from '../utils/markdownImport'
 import type { TLCardShape, StickyColor, TableRow } from './card-shape/type/CardShape'
-import { getEmbedData, fetchLinkMeta } from './card-shape/utils/embedUtils'
+import { getEmbedData, fetchLinkMeta, looksLikeUrl, normalizeUrl } from './card-shape/utils/embedUtils'
 import { selectAndCopyFile } from '../platform/fileStore'
 import { saveCardToTrash, getCardPreview } from '../utils/trashUtils'
 import { sanitizeSnapshot, sanitizeCardProps } from '../utils/snapshot'
 import type { SnapshotShapeProps } from '../utils/snapshot'
 import { useBoardAutosave } from '../hooks/useBoardAutosave'
-import { JUMP_DELAY_MS, Z_TOOL_SUBMENU, THUMBNAIL_SHAPE_LIMIT, THUMBNAIL_MIN_INTERVAL_MS } from '../constants'
-import { emitAppEvent, onAppEvent } from '../utils/appEvents'
-import { resolveLinkTarget } from '../utils/cardLinks'
-import { reviewTargetFor } from '../utils/journalCards'
-import { useCardActivityStamps } from '../hooks/useCardActivityStamps'
+import { Z_TOOL_SUBMENU, THUMBNAIL_SHAPE_LIMIT, THUMBNAIL_MIN_INTERVAL_MS } from '../constants'
+import { onAppEvent } from '../utils/appEvents'
+import { useBoardEditorEvents } from '../hooks/useBoardEditorEvents'
+import { imageCardSize, layoutImageGrid } from '../utils/imageCardSize'
+import { compressImage, readAsDataUrl } from '../utils/compressImage'
+import { useJumpToCard } from '../hooks/useJumpToCard'
 import { BacklinksContext } from '../hooks/useBacklinks'
 import { exportBtnStyle } from '../utils/whiteboardUtils'
 import { EXAMPLE_CARDS, EXAMPLE_SEED_FLAG } from '../utils/exampleBoard'
@@ -33,41 +33,12 @@ import { isStaged } from '../utils/staging'
 import { guardStagedSelection } from '../utils/stagingEditor'
 import { loadBoardSnapshot } from '../utils/loadBoardSnapshot'
 import { StagingPanel } from './StagingPanel'
+import { ZoomControls } from './ZoomControls'
+import { zoomToCards } from '../utils/boardZoom'
 import { STAGING_WIDTH, STAGING_COLLAPSED_WIDTH, STAGING_COLLAPSED_KEY } from '../utils/staging'
 
 function isCardShape(s: { type: string }): s is TLCardShape {
     return s.type === 'card'
-}
-
-async function compressImage(dataUrl: string): Promise<string> {
-    return new Promise(resolve => {
-        let settled = false
-        const done = (result: string) => { if (!settled) { settled = true; resolve(result) } }
-        setTimeout(() => done(dataUrl), 5000)
-        const img = new Image()
-        img.onload = () => {
-            const MAX = 1200
-            let { width, height } = img
-            if (width > MAX || height > MAX) {
-                if (width > height) { height = Math.round(height * MAX / width); width = MAX }
-                else { width = Math.round(width * MAX / height); height = MAX }
-            }
-            const canvas = document.createElement('canvas')
-            canvas.width = width; canvas.height = height
-            const ctx = canvas.getContext('2d')!
-            ctx.drawImage(img, 0, 0, width, height)
-            // Preserve transparency for PNG; convert to JPEG otherwise
-            if (dataUrl.startsWith('data:image/png')) {
-                const px = ctx.getImageData(0, 0, width, height).data
-                for (let i = 3; i < px.length; i += 4) {
-                    if (px[i] < 255) { done(canvas.toDataURL('image/png')); return }
-                }
-            }
-            done(canvas.toDataURL('image/jpeg', 0.8))
-        }
-        img.onerror = () => done(dataUrl)
-        img.src = dataUrl
-    })
 }
 
 interface WhiteboardToolsProps {
@@ -89,7 +60,7 @@ interface WhiteboardToolsProps {
 
 export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSearch, onOpenHotkey, onOpenQuickSwitcher, onCreateBoard, onSwitchBoard, isInboxBoard, onMoveCard,  onCardTrashed, recentlyTrashedShapeIds }: WhiteboardToolsProps) {
     const editor = useEditor()
-    useCardActivityStamps(editor)
+    useBoardEditorEvents(editor, board.id, isInboxBoard, recentlyTrashedShapeIds)
     const { cardIndex } = useContext(BacklinksContext)
     const initialized = useRef(false)
     const imageInputRef = useRef<HTMLInputElement>(null)
@@ -137,7 +108,9 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         dataUrl: string,
         opts: { x?: number; y?: number; w?: number; h?: number } = {}
     ) => {
-        const { x, y, w = 280, h = 200 } = opts
+        const size = opts.w && opts.h ? { w: opts.w, h: opts.h } : await imageCardSize(dataUrl)
+        const { x, y } = opts
+        const { w, h } = size
         const storedName = await imageStore.saveImage(dataUrl)
         editor.createShape({
             type: 'card', ...centerPos(w, h, x, y),
@@ -234,10 +207,10 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         // 父子白板已收掉（2026-10-02）：建的是一般白板，這張白板卡就是通往它的路
         const newBoard = onCreateBoard(`新白板 ${boards.length + 1}`)
         editor.createShape({
-            type: 'card', x, y,
+            type: 'card', ...centerPos(280, 320, x, y),
             props: { type: 'board', text: newBoard.name, image: null, todos: [], url: '', linkEmbedUrl: null, linkedBoardId: newBoard.id, state: 'idle', color: 'none', w: 280, h: 320 }
         })
-    }, [editor, onCreateBoard, boards.length])
+    }, [editor, centerPos, onCreateBoard, boards.length])
 
     const createColumnCard = useCallback((x?: number, y?: number) => {
         const center = editor.getViewportScreenCenter()
@@ -268,58 +241,13 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
 
     useEffect(() => {
         return onAppEvent('board-card-enter', ({ linkedBoardId }) => {
-            if (linkedBoardId) onSwitchBoard(linkedBoardId)
+            // 連到的白板已經不在（例如另一台裝置刪掉的）：切過去會是一片空白
+            if (boards.some(b => b.id === linkedBoardId && !b.deletedAt)) onSwitchBoard(linkedBoardId)
+            else showToast('這張卡連到的白板已經不存在了', 'error')
         })
-    }, [onSwitchBoard])
+    }, [boards, onSwitchBoard])
 
-    useEffect(() => {
-        return onAppEvent('cleanup-orphan-board-cards', ({ deletedBoardId }) => {
-            const orphans = editor.getCurrentPageShapes()
-                .filter(isCardShape)
-                .filter(s => s.props.type === 'board' && s.props.linkedBoardId === deletedBoardId)
-                .map(s => s.id)
-            if (orphans.length > 0) editor.deleteShapes(orphans)
-        })
-    }, [editor])
-
-    useEffect(() => {
-        return onAppEvent('jump-to-card', ({ boardId, shapeId, x, y, targetName }) => {
-            let toBoardId = boardId
-            let toShapeId = shapeId
-            let toX = x
-            let toY = y
-
-            if (targetName) {
-                // B-LINK：白板優先、再卡片。此前只比對白板就 return，
-                // 導致 [[卡片名]] 點下去完全沒反應（靜默失敗）。
-                const hit = resolveLinkTarget(targetName, boards, cardIndex)
-                if (!hit) return
-                if (hit.kind === 'board') {
-                    const review = reviewTargetFor(boards, hit.boardId)
-                    if (review) emitAppEvent('open-review-center', review)
-                    else onSwitchBoard(hit.boardId)
-                    return
-                }
-                toBoardId = hit.target.boardId
-                toShapeId = hit.target.shapeId
-                toX = hit.target.x
-                toY = hit.target.y
-            }
-
-            if (!toShapeId) return
-
-            // RC17：目的地在日誌板（隱藏的倉庫）⇒ 改開復盤中心那一天，由 App 接手
-            const review = reviewTargetFor(boards, toBoardId, toShapeId)
-            if (review) { emitAppEvent('open-review-center', review); return }
-
-            if (!toBoardId || toBoardId === board.id) {
-                jumpRef.current?.(toShapeId, toX ?? 0, toY ?? 0)
-            } else {
-                onSwitchBoard(toBoardId)
-                setTimeout(() => jumpRef.current?.(toShapeId, toX ?? 0, toY ?? 0), JUMP_DELAY_MS)
-            }
-        })
-    }, [boards, cardIndex, board.id, onSwitchBoard, jumpRef])
+    useJumpToCard(boards, cardIndex, board.id, onSwitchBoard, jumpRef)
 
     // 包成 useCallback 才能讓 useContextMenu 的 effect 把它放進依賴而不會每次 render 重掛。
     const handleBeforeDeleteCard = useCallback((shapeId: string) => {
@@ -346,27 +274,6 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         onBeforeDeleteCard: handleBeforeDeleteCard,
     })
 
-    useEffect(() => {
-        return onAppEvent('delete-shape-from-editor', ({ shapeId, boardId, clearHistory }) => {
-            if (boardId && boardId !== board.id) return
-            if (!editor) return
-            editor.deleteShapes([shapeId as TLShapeId])
-            // 卡已經搬到別塊板：留著復原紀錄的話 Ctrl+Z 會把它叫回來，兩塊板各一份
-            if (clearHistory) editor.clearHistory()
-        })
-    }, [editor, board.id])
-
-    // 卡片送進本板的暫存區（本板正開著）：即時建出來，暫存區面板就會列出它們
-    useEffect(() => {
-        return onAppEvent('add-staged-shapes-to-editor', ({ boardId, shapes, clearHistory }) => {
-            if (boardId !== board.id) return
-            const fresh = (shapes as { id: string }[]).filter(s => !editor.getShape(s.id as TLShapeId))
-            if (fresh.length) editor.createShapes(fresh as Parameters<typeof editor.createShapes>[0])
-            // 來源板已經刪掉了：Ctrl+Z 撤掉這次建立的話，卡兩邊都沒有
-            if (clearHistory) editor.clearHistory()
-        })
-    }, [editor, board.id])
-
     // 暫存卡在畫布上看不到，也不能被選到——tldraw 的全選（Ctrl+A）會把隱藏的 shape 一起選進去，
     // 接著按 Delete 就把暫存卡刪了。任何選取變動都先把暫存卡濾掉。
     useEffect(() => guardStagedSelection(editor), [editor])
@@ -384,79 +291,29 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     }, [])
     const stagingWidth = !showStaging ? 0 : stagingCollapsed ? STAGING_COLLAPSED_WIDTH : STAGING_WIDTH
 
-    // Inbox Triage 在編輯器外改了卡片屬性；若該卡就在本板，同步套用避免 editor 用舊值覆寫回 DB
-    useEffect(() => {
-        return onAppEvent('update-shape-props-in-editor', ({ shapeId, props }) => {
-            if (!editor) return
-            const shape = editor.getShape(shapeId as TLShapeId)
-            if (!shape) return
-            editor.updateShape({ id: shape.id, type: shape.type, props })
-        })
-    }, [editor])
-
-    // When a shape is permanently deleted from trash, clear undo history so Ctrl+Z cannot restore it
-    useEffect(() => {
-        return onAppEvent('permanent-delete-shape', ({ shapeId, boardId }) => {
-            if (boardId !== board.id) return
-            recentlyTrashedShapeIds.current.delete(shapeId)
-            editor.clearHistory()
-        })
-    }, [editor, board.id, recentlyTrashedShapeIds])
-
-    // When Ctrl+Z restores a trashed shape, remove it from the trash DB
-    useEffect(() => {
-        if (!editor) return
-        const cleanup = editor.store.listen(async (change) => {
-            for (const [id, record] of Object.entries(change.changes.added)) {
-                if (
-                    (record as { typeName?: string }).typeName === 'shape' &&
-                    recentlyTrashedShapeIds.current.has(id)
-                ) {
-                    recentlyTrashedShapeIds.current.delete(id)
-                    try {
-                        await db.table('deletedCards').where('shapeId').equals(id).delete()
-                        emitAppEvent('trash-count-changed')
-                    } catch (err) {
-                        console.error('[Trash] undo sync failed', err)
-                    }
-                }
+    // 刪除卡片並放進垃圾桶：Delete 鍵、圖片卡的 ✕ 共用
+    const trashShapes = useCallback((ids: string[]) => {
+        const shapes = ids
+            .map(id => editor.getShape(id as TLShapeId))
+            .filter((s): s is NonNullable<typeof s> => !!s)
+        for (const s of shapes) {
+            if (s.type === 'card') {
+                const card = s as unknown as TLCardShape
+                recentlyTrashedShapeIds.current.add(s.id)
+                const sanitizedShape = { ...s, props: sanitizeCardProps(card.props as unknown as SnapshotShapeProps) }
+                saveCardToTrash(
+                    s.id,
+                    sanitizedShape,
+                    board.id,
+                    board.name,
+                    card.props.type,
+                    getCardPreview(card as unknown as { props: Record<string, unknown> }),
+                ).then(() => onCardTrashed?.())
             }
-        }, { scope: 'document' })
-        return cleanup
-    }, [editor, recentlyTrashedShapeIds])
-
-    // Restore a card from trash back into this board's editor
-    useEffect(() => {
-        return onAppEvent('restore-deleted-card', ({ boardId: targetBoardId, shapeData, clearHistory }) => {
-            if (targetBoardId !== board.id) return
-            if (!shapeData || typeof shapeData !== 'object') return
-            try {
-                editor.createShape(shapeData as Parameters<typeof editor.createShape>[0])
-                if (clearHistory) editor.clearHistory()
-            } catch {
-                // shape may have changed format; skip silently
-            }
-        })
-    }, [editor, board.id])
-
-    useEffect(() => {
-        return onAppEvent('quick-capture-card', ({ text, x, y, shapeId, boardId, h, kind }) => {
-            // 指定了白板就只認那塊（MCP 建待辦卡到任一板）；沒指定＝收件匣
-            if (boardId ? boardId !== board.id : !isInboxBoard) return
-            editor.createShape({
-                id: shapeId as TLShapeId,
-                type: 'card', x, y,
-                props: {
-                    type: 'text', text, todos: [],
-                    ...kind,
-                    image: null, url: '',
-                    linkEmbedUrl: null, journalDate: null,
-                    state: 'idle', color: 'none', w: 280, h: h ?? (kind?.type === 'todo' ? 120 : 320),
-                    cardStatus: 'none', priority: 'none', tags: [],
-                },
-            })
-        })
-    }, [editor, isInboxBoard, board.id])
+        }
+        editor.deleteShapes(ids as TLShapeId[])
+    }, [editor, board.id, board.name, onCardTrashed, recentlyTrashedShapeIds])
+    useEffect(() => onAppEvent('trash-cards', ({ shapeIds }) => trashShapes(shapeIds)), [trashShapes])
 
     useHotkeys(editor, {
         createTextCard: () => createTextCard(),
@@ -469,27 +326,11 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
         openSearch: onOpenSearch,
         openHotkeyPanel: onOpenHotkey,
         openQuickSwitcher: onOpenQuickSwitcher,
-        onDeleteShapes: (ids) => {
-            const shapes = ids
-                .map(id => editor.getShape(id as TLShapeId))
-                .filter((s): s is NonNullable<typeof s> => !!s)
-            for (const s of shapes) {
-                if (s.type === 'card') {
-                    const card = s as unknown as TLCardShape
-                    recentlyTrashedShapeIds.current.add(s.id)
-                    const sanitizedShape = { ...s, props: sanitizeCardProps(card.props as unknown as SnapshotShapeProps) }
-                    saveCardToTrash(
-                        s.id,
-                        sanitizedShape,
-                        board.id,
-                        board.name,
-                        card.props.type,
-                        getCardPreview(card as unknown as { props: Record<string, unknown> }),
-                    ).then(() => onCardTrashed?.())
-                }
-            }
-            editor.deleteShapes(ids as TLShapeId[])
+        zoomToFit: () => {
+            const ids = editor.getSelectedShapeIds()
+            zoomToCards(editor, stagingWidth, ids.length > 0 ? ids : undefined)
         },
+        onDeleteShapes: trashShapes,
     })
 
     useEffect(() => {
@@ -514,8 +355,7 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                     const reader = new FileReader()
                     reader.onload = async () => {
                         const compressed = await compressImage(reader.result as string)
-                        const vp = editor.getViewportPageBounds()
-                        await createImageShape(compressed, { x: vp.x + vp.w / 2 - 140, y: vp.y + vp.h / 2 - 100 })
+                        await createImageShape(compressed)
                     }
                     reader.readAsDataURL(file)
                 }
@@ -536,14 +376,12 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                         const reader = new FileReader()
                         reader.onload = async () => {
                             const compressed = await compressImage(reader.result as string)
-                            const vp = editor.getViewportPageBounds()
-                            await createImageShape(compressed, { x: vp.x + vp.w / 2 - 140, y: vp.y + vp.h / 2 - 100 })
+                            await createImageShape(compressed)
                         }
                         reader.readAsDataURL(blob)
                     } catch {
-                        const vp = editor.getViewportPageBounds()
                         // 抓取遠端圖失敗：fallback 存遠端 URL 於 image 欄（imageStore 對非 data URL 回 null）
-                        await createImageShape(imgUrl, { x: vp.x + vp.w / 2 - 140, y: vp.y + vp.h / 2 - 100 })
+                        await createImageShape(imgUrl)
                     }
                     return
                 }
@@ -571,14 +409,13 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                     return
                 }
             }
-            let isUrl = false
-            try { new URL(rawText.startsWith('http') ? rawText : `https://${rawText}`); isUrl = true } catch { /* not a URL */ }
-            if (!isUrl) return // plain text → let tldraw handle normally
+            if (!looksLikeUrl(rawText)) return // plain text → let tldraw handle normally
+            const url = normalizeUrl(rawText)
 
             e.preventDefault()
             e.stopPropagation()
 
-            const embedData = getEmbedData(rawText)
+            const embedData = getEmbedData(url)
             const { embedUrl, isEmbeddable } = embedData
             const cardW = isEmbeddable ? 400 : 280
             const cardH = isEmbeddable ? 300 : 200
@@ -593,13 +430,13 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                 y,
                 props: {
                     type: 'link', text: '', image: null, todos: [],
-                    url: rawText, linkEmbedUrl: embedUrl,
+                    url, linkEmbedUrl: embedUrl,
                     state: 'idle', color: 'none',
                     cardStatus: 'none', priority: 'none', tags: [],
                     w: cardW, h: cardH,
                 },
             })
-            const meta = await fetchLinkMeta(rawText, embedData)
+            const meta = await fetchLinkMeta(url, embedData)
             const updateProps = {
                 ...(meta.title       && { title: meta.title }),
                 ...(meta.description && { description: meta.description }),
@@ -815,6 +652,7 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
     return (
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             {showStaging && <StagingPanel collapsed={stagingCollapsed} onToggle={toggleStaging} />}
+            <ZoomControls stagingWidth={stagingWidth} />
             <TldrawToolPanel {...cardCreators} leftInset={stagingWidth} />
             {/* ux-audit C2：原本三顆按鈕（匯出 JSON／匯入 JSON／匯出圖片 ▾）橫佔約 280px，
                 還會被任務中心的右側抽屜蓋掉一半。收成單一入口，選單內分成
@@ -885,26 +723,21 @@ export function WhiteboardTools({ board, boards, onSaveBoard, jumpRef, onOpenSea
                     e.target.value = ''
                     if (files.length === 0) return
 
-                    // 多張時格狀排列（每行 4 張），整塊置中於目前視窗。
-                    // 位置依索引算出，所以即使各檔壓縮完成順序不一，排列也不會重疊。
-                    const COLS = 4, GAP = 20, CARD_W = 280, CARD_H = 200
-                    const cols = Math.min(files.length, COLS)
-                    const rows = Math.ceil(files.length / COLS)
-                    const totalW = cols * CARD_W + (cols - 1) * GAP
-                    const totalH = rows * CARD_H + (rows - 1) * GAP
-                    const vp = editor.getViewportPageBounds()
-                    const startX = vp.x + vp.w / 2 - totalW / 2
-                    const startY = vp.y + vp.h / 2 - totalH / 2
-
-                    files.forEach((file, i) => {
-                        const x = startX + (i % COLS) * (CARD_W + GAP)
-                        const y = startY + Math.floor(i / COLS) * (CARD_H + GAP)
-                        const reader = new FileReader()
-                        reader.onload = async () => {
-                            const compressed = await compressImage(reader.result as string)
-                            await createImageShape(compressed, { x, y, w: CARD_W, h: CARD_H })
-                        }
-                        reader.readAsDataURL(file)
+                    // 多張時格狀排列（每行 4 張），整塊置中於目前視窗。先全部讀好才知道每張多高、行距怎麼排
+                    void Promise.allSettled(files.map(async file => {
+                        const dataUrl = await compressImage(await readAsDataUrl(file))
+                        return { dataUrl, size: await imageCardSize(dataUrl) }
+                    })).then(async results => {
+                        const ok = results.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
+                        if (ok.length < files.length) showToast(`${files.length - ok.length} 張圖片讀取失敗`, 'error')
+                        if (ok.length === 1) { await createImageShape(ok[0].dataUrl, ok[0].size); return }
+                        const grid = layoutImageGrid(ok.map(o => o.size))
+                        const vp = editor.getViewportPageBounds()
+                        const startX = vp.x + (vp.w - grid.w) / 2
+                        const startY = vp.y + (vp.h - grid.h) / 2
+                        await Promise.all(ok.map((o, i) => createImageShape(o.dataUrl, {
+                            x: startX + grid.positions[i].x, y: startY + grid.positions[i].y, ...o.size,
+                        })))
                     })
                 }}
             />

@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { GUARD_FILE, checkChromeDowngrade } from './chromeGuard.js';
 import { backupFileName, parseBackupFileName, selectBackupsToDelete, MIN_INTERVAL_MS } from './backupRetention.js';
 import { isSafeExternalUrl } from './externalUrl.js';
+import { decodeHtml, parseLinkMeta } from './linkMeta.js';
 import { trayTooltip, TRAY_TITLE } from './trayTooltip.js';
 import { launchedAtLogin, startHidden, loginItemOptions } from './loginStartup.js';
 import { initDesktopIpc, notifyBackupChanged, toggleDesktopWindow, closeDesktopWindow, isDesktopOpen, markMainNotReady, summonDesktopWindow, restoreDesktopWindow, markDesktopShuttingDown } from './desktopWindow.js';
@@ -410,26 +411,13 @@ app.on('window-all-closed', () => {
 
 ipcMain.handle('get-link-preview', async (_event, url) => {
   try {
-    // 1. 使用 Electron 原生的 net.fetch 避免 CORS 與安全性問題
+    // 用 Electron 原生的 net.fetch 避免 CORS；解析在 linkMeta.js
     const response = await net.fetch(url);
-    const html = await response.text();
-
-    // 2. 簡單的正則表達式抓取 (不需要 cheerio 也能抓到基本的)
-    const getMeta = (name) => {
-      const match = html.match(new RegExp(`<meta[^>]+(?:name|property)=["']([^"']*${name}[^"']*)["'][^>]+content=["']([^"']*)["']`, 'i'))
-                 || html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:name|property)=["']([^"']*${name}[^"']*)["']`, 'i'));
-      return match ? match[1].includes(name) ? match[2] : match[1] : null;
-    };
-
-    const titleMatch = html.match(/<title>(.*?)<\/title>/i);
-    const title = getMeta('title') || getMeta('og:title') || (titleMatch ? titleMatch[1] : url);
-    const description = getMeta('description') || getMeta('og:description') || "";
-    const image = getMeta('og:image') || getMeta('twitter:image') || null;
-
-    return { title, description, image };
+    const html = decodeHtml(await response.arrayBuffer(), response.headers.get('content-type'));
+    return parseLinkMeta(html, response.url || url);
   } catch (error) {
     console.error('❌ 抓取連結失敗:', error);
-    return { title: '無法讀取網頁', description: '', image: null };
+    return { title: '無法讀取網頁', description: '', image: null, failed: true };
   }
 });
 
@@ -472,9 +460,53 @@ ipcMain.handle('select-and-copy-file', async () => {
   }
 })
 
+// 收件匣「上傳檔案」（開發 5）：一次可以選多個。上面的 select-and-copy-file 保持單檔不動（白板在用）。
+// 圖片不在這裡存：回傳 bytes，讓 renderer 走跟貼上、拖入一樣的壓縮＋save-image 流程。
+// 其他檔案照舊複製進 filesDir。一個檔案失敗不影響其他檔案，回傳裡註明是哪一個。
+const INBOX_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']);
+const INBOX_FILE_MAX = 200 * 1024 * 1024;
+ipcMain.handle('select-files-for-inbox', async () => {
+  const result = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'], title: '選擇檔案（可以一次選多個）' });
+  if (result.canceled || result.filePaths.length === 0) return [];
+  const out = [];
+  for (const srcPath of result.filePaths) {
+    const originalName = path.basename(srcPath);
+    const ext = path.extname(srcPath).toLowerCase();
+    try {
+      const stat = await fs.promises.stat(srcPath);
+      if (stat.size > INBOX_FILE_MAX) { out.push({ kind: 'error', originalName, error: '檔案超過 200 MB' }); continue; }
+      if (INBOX_IMAGE_EXTS.has(ext)) {
+        const buf = await fs.promises.readFile(srcPath);
+        out.push({ kind: 'image', originalName, ext, bytes: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) });
+        continue;
+      }
+      const storedName = randomUUID() + ext;
+      await fs.promises.copyFile(srcPath, path.join(filesDir, storedName));
+      out.push({ kind: 'file', storedName, originalName, size: stat.size, ext });
+    } catch (err) {
+      out.push({ kind: 'error', originalName, error: String(err?.message || err) });
+    }
+  }
+  return out;
+});
+
+// 收件匣拖進來的一般檔案（不是圖片、不是 .md）：renderer 只拿得到內容，不給路徑，所以收 bytes 存檔
+ipcMain.handle('save-file-bytes', async (_, bytes, originalName) => {
+  const name = path.basename(String(originalName || 'file'));
+  const ext = path.extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '');
+  const buf = Buffer.from(bytes);
+  if (buf.byteLength > INBOX_FILE_MAX) throw new Error('檔案超過 200 MB');
+  const storedName = randomUUID() + ext;
+  await fs.promises.writeFile(path.join(filesDir, storedName), buf);
+  return { storedName, originalName: name, size: buf.byteLength, ext };
+});
+
 ipcMain.handle('open-file', async (_, storedName) => {
   const filePath = path.join(filesDir, path.basename(storedName || ''))
-  await shell.openPath(filePath)
+  if (!fs.existsSync(filePath)) return false
+  const err = await shell.openPath(filePath) // 成功回空字串
+  if (err) console.error('❌ 開啟檔案失敗:', err)
+  return !err
 })
 
 // 圖片卡「用看圖程式開」：以前把 blob: 網址丟給系統瀏覽器，但 blob: 只在 Scout 自己裡面有效，

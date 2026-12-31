@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useContext, useState, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useCallback, useContext, useState, useMemo, useRef } from 'react'
 import { type Editor as TldrawEditor, useIsDarkMode } from '@tldraw/editor'
 import type { TLCardShape } from '../type/CardShape'
 import { cardBackground } from '../type/CardShape'
@@ -18,25 +18,35 @@ const TOGGLE_FIT_MAX_H = 800  // 上限；超過就裁切＋回到 fade/footer�
 const TOGGLE_FIT_MIN_H = 80   // 下限；收合到只剩標題時不要比這更矮
 const TOGGLE_FIT_CHROME = 28  // 內容外的固定高度（padding-top + border + 底部留白）
 
+// 唯讀內文字級：放得下就用大的，寫多了才縮；12＝2026-12-31 以前固定用的大小
+const BODY_FONT_SIZES = [18, 16, 14, 12]
+/** 超過這個字數，卡片底部會顯示「N 字／雙擊編輯」 */
+const LONG_TEXT = 200
+/** 長文連 12 都放不下時用的字級：本來就要雙擊看全文，至少看得清楚 */
+const OVERFLOW_FONT = 16
+
 interface TextContentProps {
     editor: TldrawEditor
     shape: TLCardShape
     isEditing: boolean
     exitEdit: () => void
     preventResize?: boolean  // Modal 模式下不改高度
+    /** 進入編輯時要不要自動把游標放進去（預設要）。收件匣詳情一直可編輯，只有剛新增的卡才自動聚焦 */
+    autoFocus?: boolean
 }
 
 /* ================================================
    TextContent 主組件
 ================================================ */
-export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, preventResize = false }: TextContentProps) {
+export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, preventResize = false, autoFocus = true }: TextContentProps) {
     const p = shape.props
     // 底部淡出漸層要接卡片本體的底色（含夜間），否則會拖出一條白邊
     const cardBg = cardBackground(p.color, useIsDarkMode())
     // 方案 A：含 Toggle 的卡片，唯讀時依「當前展開/收合狀態」自動調整卡片高度（見下方 auto-fit effect）。
     const hasToggle = useMemo(() => !!p.text?.includes('toggle-block'), [p.text])
     const [toggleFitClipped, setToggleFitClipped] = useState(false)
-    const { boardNames, cardIndex } = useContext(BacklinksContext)
+    const { boardNames, cardIndex, forwardLinks } = useContext(BacklinksContext)
+    const linkCount = forwardLinks.get(shape.id)?.length ?? 0
     // 補全候選＝白板名＋卡片名（B-LINK 後 [[卡片名]] 才跳得動，故也該補得出來）。
     // cardIndex 來自 useBacklinks 的增量快取，不是每次 render 重掃。
     const linkTargets = useMemo(() => {
@@ -71,6 +81,39 @@ export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, 
             tldrawEditor.updateShape({ id: shape.id, type: 'card', props: { h: target } })
         }
     }
+
+    // 一般卡片：卡片高度不變，字級去配合它。
+    // 含 Toggle 的卡片不做——它是反過來由內容決定卡片高度，放大字會把卡片撐高、蓋到旁邊的卡。
+    const bodyRef = useRef<HTMLDivElement>(null)
+    const [bodyFont, setBodyFont] = useState(BODY_FONT_SIZES[BODY_FONT_SIZES.length - 1])
+    useLayoutEffect(() => {
+        const root = viewContainerRef.current
+        if (isEditing || hasToggle || !root) return
+        const fit = () => {
+            const body = bodyRef.current
+            const content = body?.querySelector('.tiptap-readonly') as HTMLElement | null
+            if (!body || !content || body.clientHeight === 0) return // 卡片在畫面外時 tldraw 會藏起來，量不到
+            // 反向連結列是蓋在卡片底部的，要讓開
+            const panel = root.closest('.card-main-container')?.querySelector<HTMLElement>('[data-backlinks-bar]')
+            const bottom = body.clientHeight - (panel?.offsetHeight ?? 0)
+            const old = body.style.fontSize
+            const best = BODY_FONT_SIZES.find(size => {
+                body.style.fontSize = `${size}px`
+                // 用 offsetTop 起算：第一段若是標題，它的上邊距會把內容整個往下推，光看高度會漏算
+                return content.offsetTop + content.offsetHeight <= bottom
+            }) ?? ((content.textContent ?? '').length > LONG_TEXT ? OVERFLOW_FONT : BODY_FONT_SIZES[BODY_FONT_SIZES.length - 1])
+            body.style.fontSize = old
+            setBodyFont(best)
+        }
+        fit()
+        // 捲回畫面內、拉大縮小時重量；用 rAF 的原因同下面 Toggle 那段
+        let rafId = 0
+        const later = () => { rafId ||= requestAnimationFrame(() => { rafId = 0; fit() }) }
+        const observer = new ResizeObserver(later)
+        observer.observe(root)
+        root.addEventListener('load', later, true) // 內文裡的圖片載好後高度會變
+        return () => { if (rafId) cancelAnimationFrame(rafId); observer.disconnect(); root.removeEventListener('load', later, true) }
+    }, [isEditing, hasToggle, p.text, p.w, p.h, linkCount])
 
     useEffect(() => {
         const el = viewContainerRef.current
@@ -227,10 +270,10 @@ export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, 
     useEffect(() => {
         if (!tiptap) return
         tiptap.setEditable(isEditing)
-        if (isEditing) {
+        if (isEditing && autoFocus) {
             setTimeout(() => tiptap.commands.focus('end'), 0)
         }
-    }, [isEditing, tiptap])
+    }, [isEditing, tiptap, autoFocus])
 
     const menuPopups = useEditorMenus(tiptap, isEditing, linkTargets, menuKeyRef)
 
@@ -291,7 +334,7 @@ export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, 
         const textLength = getTextLength(p.text || '')
         // 含 Toggle 的卡片走 auto-fit：內容一定貼合卡片，故只有「超過上限被裁切」時才顯示 fade/footer；
         // 一般卡片維持原本以字數判斷。
-        const isLong = hasToggle ? toggleFitClipped : textLength > 200
+        const isLong = hasToggle ? toggleFitClipped : textLength > LONG_TEXT
 
         return (
             <div
@@ -307,15 +350,19 @@ export function TextContent({ editor: tldrawEditor, shape, isEditing, exitEdit, 
                 }}
             >
                 <div
+                    ref={bodyRef}
+                    className="card-body-text"
                     style={{
                         flex: 1,
+                        minHeight: 0,
                         overflow: 'hidden',
                         padding: '14px 16px 0',
+                        fontSize: hasToggle ? undefined : bodyFont,
                         position: 'relative',
                     }}
                 >
                     {isEmpty ? (
-                        <span style={{ color: '#ccc', fontSize: 15, pointerEvents: 'none' }}>
+                        <span style={{ color: '#ccc', fontSize: 18, pointerEvents: 'none' }}>
                             點擊兩下開始輸入...
                         </span>
                     ) : (

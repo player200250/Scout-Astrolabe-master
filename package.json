@@ -1,7 +1,7 @@
 {
   "name": "scout-astrolabe",
   "private": true,
-  "version": "1.15.1",
+  "version": "1.16.0",
   "type": "module",
   "main": "main.js",
   "scripts": {
@@ -86,6 +86,7 @@
       "chromeGuard.js",
       "backupRetention.js",
       "externalUrl.js",
+      "linkMeta.js",
       "trayTooltip.js",
       "loginStartup.js",
       "desktopWindow.js",

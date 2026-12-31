@@ -93,6 +93,22 @@
     /* ---- 圓角 ---- */
     --radius-sm: 8px;
     --radius-card: 12px;
+
+    /* ---- 收件匣（開發 5，2026-12-26 規格卡；淺色不用純白大底） ---- */
+    --inbox-detail-bg: #f4f6f9;
+    --inbox-list-bg: #eaeef3;
+    --inbox-border: #d5dce5;
+    --inbox-title: #111827;
+    --inbox-body: #1f2937;
+    --inbox-muted: #526075;
+    --inbox-selected: #d5e3fb;
+    --inbox-hover: rgba(15, 23, 42, 0.05);
+    --inbox-danger: #b91c1c;
+    --inbox-keep-bg: #ffedd5;
+    --inbox-keep-text: #9a3412;
+    --inbox-primary: #2563eb;
+    --inbox-tag: #1d4ed8;
+    --inbox-field-bg: transparent;
 }
 
 :root[data-theme="dark"] {
@@ -171,4 +187,20 @@
     --shadow-up: 0 -4px 20px rgba(0, 0, 0, 0.4);
     --ring-subtle: rgba(255, 255, 255, 0.07);
     --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.4), 0 1px 4px rgba(0, 0, 0, 0.3);
+
+    /* ---- 收件匣 ---- */
+    --inbox-detail-bg: #0f172a;
+    --inbox-list-bg: #172135;
+    --inbox-border: #2b384e;
+    --inbox-title: #e2e8f0;
+    --inbox-body: #dbe3ee;
+    --inbox-muted: #a3b1c6;
+    --inbox-selected: rgba(59, 130, 246, 0.20);
+    --inbox-hover: rgba(255, 255, 255, 0.05);
+    --inbox-danger: #fca5a5;
+    --inbox-keep-bg: #7c2d12;
+    --inbox-keep-text: #fed7aa;
+    --inbox-primary: #2563eb;
+    --inbox-tag: #93c5fd;
+    --inbox-field-bg: #172135;
 }

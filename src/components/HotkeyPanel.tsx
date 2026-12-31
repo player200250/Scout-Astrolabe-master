@@ -62,7 +62,7 @@ const sections: HotkeySection[] = [
             { keys: [MOD, '+'], label: '放大' },
             { keys: [MOD, '-'], label: '縮小' },
             { keys: [MOD, '0'], label: '重置縮放 100%' },
-            { keys: [MOD, 'Shift', 'F'], label: '縮放至全部 / 縮放至選取' },
+            { keys: [MOD, 'Shift', 'F'], label: '看全部 / 看選取的卡片' },
         ],
     },
     {

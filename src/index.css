@@ -251,3 +251,73 @@ a {
     scrollbar-width: thin;
     scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
 }
+
+/* ── 收件匣詳情的文字卡（開發 5）：使用者眼睛不好，內文 18px、行高 1.75（修正 8 項 #3 從 1.9 改），最小 14px ── */
+/* 白板文字卡、日記卡：內文 12～18px（TextContent 依放不放得下決定），標題跟著放大但不等比，免得佔滿整張卡。
+   內文 12 時＝原本的 24／18／14，18 時＝26／22／19（同收件匣） */
+.card-body-text .tiptap-readonly h1 { font-size: calc(20px + 0.3334em); }
+.card-body-text .tiptap-readonly h2 { font-size: calc(10px + 0.6667em); }
+.card-body-text .tiptap-readonly h3 { font-size: calc(4px + 0.8334em); }
+/* 雙擊打開的編輯視窗：和卡片同樣 18px */
+.card-edit-modal .tiptap { font-size: 18px; line-height: 1.6; }
+.card-edit-modal .tiptap h1 { font-size: 26px; line-height: 1.35; }
+.card-edit-modal .tiptap h2 { font-size: 22px; line-height: 1.4; }
+.card-edit-modal .tiptap h3 { font-size: 19px; }
+
+.inbox-text .tiptap {
+    font-size: 18px;
+    line-height: 1.75;
+    color: var(--inbox-body) !important;
+    min-height: 220px;
+}
+.inbox-text .tiptap h1 { font-size: 26px; line-height: 1.35; }
+.inbox-text .tiptap h2 { font-size: 22px; line-height: 1.4; }
+.inbox-text .tiptap h3 { font-size: 19px; }
+.inbox-text .tiptap code,
+.inbox-text .tiptap pre { font-size: 16px; }
+.inbox-text .tiptap p,
+.inbox-text .tiptap li { color: inherit; }
+/* 工具列按鈕是 inline 13px，在收件匣拉到 14px（規格：收件匣裡最小 14） */
+.inbox-text .rich-text-toolbar,
+.inbox-text .rich-text-toolbar button { font-size: 14px !important; }
+
+/* 收件匣詳情窄（視窗寬 1024、側邊欄展開時約 420px）：按鈕列藏起快捷鍵字母，五顆按鈕才放得下不換行 */
+@container (max-width: 600px) {
+    .inbox-kbd { display: none; }
+}
+
+/* 收件匣文字卡段距（修正 8 項 #3）：段落間 8px；空段落只改顯示、不刪（存檔內容不變），
+   第一個空段落留約 14px 的小間隔，連續的其餘空段落壓到 0 高——游標照樣停得進去、可以打字 */
+.inbox-text .tiptap p { margin: 0 0 8px; }
+.inbox-text .tiptap p:has(> br.ProseMirror-trailingBreak:only-child) { line-height: 6px; margin: 0 0 8px; }
+.inbox-text .tiptap p:has(> br.ProseMirror-trailingBreak:only-child) + p:has(> br.ProseMirror-trailingBreak:only-child) { line-height: 0; margin: 0; }
+.inbox-text .tiptap h1,
+.inbox-text .tiptap h2,
+.inbox-text .tiptap h3 { margin: 18px 0 8px; }
+.inbox-text .tiptap ol,
+.inbox-text .tiptap ul { margin: 0 0 8px; }
+
+/* 收件匣詳情字級：待辦元件放大 1.2 倍，日期、新增欄另外調到 14px 以上／18px */
+.inbox-todo input[type="date"] { font-size: 12px !important; width: 122px !important; }
+.inbox-todo input[type="text"] { font-size: 15px !important; }
+/* 標題卡在白板是單行加 …，收件匣換行顯示全文 */
+.inbox-heading span { white-space: normal !important; overflow-wrap: anywhere; font-size: 22px !important; /* 比上方 26px 的大標題小 */ }
+/* 便利貼在白板會裁成整行，收件匣要看得到全文 */
+.inbox-sticky .sticky-text { max-height: none !important; }
+/* 收件匣會長高、不必縮字：固定 14 × 放大倍率＝18，和其他卡的內文一致 */
+.inbox-sticky .sticky-text, .inbox-sticky textarea { font-size: 14px !important; line-height: 21px !important; }
+.inbox-board img { object-fit: contain !important; }
+.inbox-journal p { margin: 0 0 8px; }
+.inbox-heading > div > div { padding-block: 14px !important; }
+
+/* 深色的待辦日期欄原本是白底，在收件匣改深色（修正 8 項 #8；白板上的卡片不動） */
+:root[data-theme="dark"] .inbox-todo input[type="date"] {
+    background: var(--inbox-field-bg) !important;
+    color: var(--inbox-title) !important;
+    border: 1px solid var(--inbox-border) !important;
+    color-scheme: dark;
+}
+
+/* 白板卡：滑過才出現「雙擊進入」（收件匣沒有外框，不會出現） */
+.board-enter-hint { opacity: 0; transition: opacity 0.12s; }
+.card-main-container:hover .board-enter-hint { opacity: 1; }

@@ -25,7 +25,6 @@ export type PanelName =
     | 'overdueBanner'
     | 'dataSafety'
     | 'commandPalette'
-    | 'inboxTriage'
     | 'tagManager'
     | 'cloudSync'
     | 'settings'
@@ -36,7 +35,7 @@ export const PANEL_NAMES: PanelName[] = [
     'search', 'hotkey', 'overview', 'taskCenter', 'filter',
     'reviewCenter', 'backup', 'knowledgeGraph', 'pomodoro', 'cardLibrary',
     'quickCapture', 'onboarding', 'trash', 'quickSwitcher', 'overdueBanner',
-    'dataSafety', 'commandPalette', 'inboxTriage', 'tagManager', 'cloudSync', 'settings',
+    'dataSafety', 'commandPalette', 'tagManager', 'cloudSync', 'settings',
 ]
 
 /**
@@ -46,7 +45,7 @@ export const PANEL_NAMES: PanelName[] = [
  */
 export const PANELS_SAFE_TO_CLOSE: readonly PanelName[] = [
     'search', 'hotkey', 'overview', 'taskCenter', 'filter', 'backup', 'knowledgeGraph',
-    'cardLibrary', 'trash', 'quickSwitcher', 'dataSafety', 'commandPalette', 'inboxTriage', 'settings',
+    'cardLibrary', 'trash', 'quickSwitcher', 'dataSafety', 'commandPalette', 'settings',
 ]
 
 /**

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { Editor } from '@tldraw/editor'
 import type { TLCardShape } from '../type/CardShape'
-import { Z_MODAL } from '../../../constants'
+import { emitAppEvent } from '../../../utils/appEvents'
+import { T } from '../../../theme/tokens'
 import * as imageStore from '../../../platform/imageStore'
 
 interface ImageContentProps {
@@ -30,10 +30,11 @@ const btnStyle: React.CSSProperties = {
 
 export function ImageContent({ editor, shape }: ImageContentProps) {
     const p = shape.props
-    const [previewOpen, setPreviewOpen] = useState(false)
 
     // 有 storedName 走 astro-img:// protocol（省記憶體），否則 fallback 舊 base64
     const src = imageStore.getImageSrc(p)
+    const [failedSrc, setFailedSrc] = useState<string | null>(null)
+    const missing = !src || failedSrc === src
 
     const stop = (e: React.PointerEvent) => e.stopPropagation()
 
@@ -65,24 +66,25 @@ export function ImageContent({ editor, shape }: ImageContentProps) {
 
     const handleDelete = (e: React.MouseEvent) => {
         e.stopPropagation()
-        editor.deleteShapes([shape.id])
+        emitAppEvent('trash-cards', { shapeIds: [shape.id] }) // 由白板接手，跟按 Delete 一樣先進垃圾桶
     }
 
     const handleOpenPreview = (e: React.PointerEvent) => {
         e.stopPropagation()
-        setPreviewOpen(true)
-    }
-
-    const handleClosePreview = (e: React.PointerEvent) => {
-        e.stopPropagation()
-        setPreviewOpen(false)
+        // 跟雙擊圖片開同一個預覽（Esc 才關得掉），見 CardShapeUtil
+        editor.updateShape({ id: shape.id, type: 'card', props: { preview: true } })
     }
 
     return (
         <div style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative', pointerEvents: 'none' }}>
-            <img
+            {missing ? (
+                <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: T.textSecondary }}>
+                    找不到圖片檔
+                </div>
+            ) : <img
                 src={src}
-                alt="Card Content"
+                alt=""
+                onError={() => setFailedSrc(src)}
                 loading="lazy"
                 draggable={false}
                 style={{
@@ -94,7 +96,7 @@ export function ImageContent({ editor, shape }: ImageContentProps) {
                     pointerEvents: 'none',
                     userSelect: 'none',
                 }}
-            />
+            />}
             <div style={{
                 position: 'absolute',
                 top: 6,
@@ -103,7 +105,7 @@ export function ImageContent({ editor, shape }: ImageContentProps) {
                 gap: 4,
                 pointerEvents: 'auto',
             }}>
-                <button
+                {!missing && <><button
                     title="全螢幕預覽"
                     style={btnStyle}
                     onPointerDown={handleOpenPreview}
@@ -119,7 +121,7 @@ export function ImageContent({ editor, shape }: ImageContentProps) {
                     style={btnStyle}
                     onPointerDown={stop}
                     onClick={handleOpenTab}
-                >↗</button>
+                >↗</button></>}
                 <button
                     title="刪除卡片"
                     style={btnStyle}
@@ -127,38 +129,6 @@ export function ImageContent({ editor, shape }: ImageContentProps) {
                     onClick={handleDelete}
                 >✕</button>
             </div>
-
-            {previewOpen && createPortal(
-                <div
-                    onPointerDown={handleClosePreview}
-                    style={{
-                        position: 'fixed',
-                        inset: 0,
-                        background: 'rgba(0,0,0,0.85)',
-                        zIndex: Z_MODAL,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'zoom-out',
-                    }}
-                >
-                    <img
-                        src={src}
-                        alt="Preview"
-                        draggable={false}
-                        onPointerDown={e => e.stopPropagation()}
-                        style={{
-                            maxWidth: '90vw',
-                            maxHeight: '90vh',
-                            objectFit: 'contain',
-                            borderRadius: 8,
-                            userSelect: 'none',
-                            cursor: 'default',
-                        }}
-                    />
-                </div>,
-                document.body
-            )}
         </div>
     )
 }

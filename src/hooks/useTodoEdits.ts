@@ -70,7 +70,8 @@ export function useTodoEdits(state: TodoEditsSharedState) {
     const handleAddTodoCard = useCallback((boardId: string, title: string, items: TodoItemInput[]) => {
         const board = boards.find(b => b.id === boardId && !b.deletedAt)
         if (!board) return null
-        const { snapshot, shapeId, x, y } = appendQuickCaptureCard(board.snapshot, '', 'td', { title, items }, board.isInbox ? 'grid' : 'beside')
+        // 只有 MCP（add_todo_card）會走這裡：記 source，收件匣據此分「Claude 放的」
+        const { snapshot, shapeId, x, y } = appendQuickCaptureCard(board.snapshot, '', 'td', { title, items }, board.isInbox ? 'grid' : 'beside', { source: 'claude' })
         const updated: BoardRecord = { ...board, snapshot, updatedAt: Date.now() }
         saveBoard(updated)
         setBoards(prev => prev.map(b => b.id === boardId ? updated : b))
@@ -78,7 +79,8 @@ export function useTodoEdits(state: TodoEditsSharedState) {
             type: 'todo'; text: string; h: number
             todos: { id: string; text: string; checked: boolean; dueDate: string | null }[]
         }
-        emitAppEvent('quick-capture-card', { text: '', x, y, shapeId, boardId, h: p.h, kind: { type: p.type, text: p.text, todos: p.todos } })
+        const meta = getSnapshotStore(snapshot)[shapeId]?.meta as Record<string, unknown> | undefined
+        emitAppEvent('quick-capture-card', { text: '', x, y, shapeId, boardId, h: p.h, kind: { type: p.type, text: p.text, todos: p.todos }, meta })
         return { boardId, cardId: shapeId, todos: p.todos.map(t => ({ todoId: t.id, text: t.text, dueDate: t.dueDate })) }
     }, [boards, setBoards])
 

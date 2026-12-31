@@ -3,7 +3,7 @@
 // getEmbedData 是純函式：吃一個 URL 字串，判斷它是否為可嵌入的影片，
 // 回傳 { embedUrl, isEmbeddable, domain }。用 node 環境即可（URL 是內建）。
 import { describe, it, expect } from 'vitest'
-import { getEmbedData } from './embedUtils'
+import { getEmbedData, looksLikeUrl, normalizeUrl } from './embedUtils'
 
 describe('getEmbedData — YouTube', () => {
     it('watch?v= 連結 → 轉成 /embed/ 並標記為可嵌入', () => {
@@ -100,4 +100,28 @@ describe('getEmbedData — 一般網址與邊界', () => {
         expect(r.embedUrl).toBeNull()
         expect(r.domain).toBe('http://')
     })
+})
+
+describe('getEmbedData — YouTube 直播', () => {
+    it('/live/ 連結 → 可嵌入', () => {
+        const r = getEmbedData('https://www.youtube.com/live/jfKfPfyJRdk?si=abc')
+        expect(r.isEmbeddable).toBe(true)
+        expect(r.embedUrl).toContain('/embed/jfKfPfyJRdk?')
+    })
+})
+
+describe('looksLikeUrl', () => {
+    it.each(['https://example.com', 'http://localhost:5173', 'example.com', 'www.example.com', 'example.com/a.pdf', 'github.com/a/b', 'zh.wikipedia.org/wiki/台北市', '台灣.tw'])('%s 是網址', t => {
+        expect(looksLikeUrl(t)).toBe(true)
+    })
+    it.each(['', 'hello', '你好', '3.14', 'v1.2.3', 'main.ts', 'README.md', 'me@example.com', 'see example.com', 'https://a.com\nhttps://b.com', 'localhost:5173', '你好。謝謝'])('%s 不是網址', t => {
+        expect(looksLikeUrl(t)).toBe(false)
+    })
+})
+
+describe('normalizeUrl', () => {
+    it.each([
+        ['example.com', 'https://example.com'], [' www.a.com ', 'https://www.a.com'], ['httpbin.org', 'https://httpbin.org'],
+        ['http://a.com', 'http://a.com'], ['mailto:a@b.com', 'mailto:a@b.com'], ['', ''],
+    ])('%s → %s', (a, b) => expect(normalizeUrl(a)).toBe(b))
 })

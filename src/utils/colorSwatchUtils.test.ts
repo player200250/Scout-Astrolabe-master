@@ -1,6 +1,6 @@
 // src/utils/colorSwatchUtils.test.ts
 import { describe, it, expect } from 'vitest'
-import { getContrastColor } from './colorSwatchUtils'
+import { getContrastColor, normalizeHex } from './colorSwatchUtils'
 
 describe('getContrastColor', () => {
     it('深色背景回傳白色前景', () => {
@@ -30,4 +30,9 @@ describe('getContrastColor', () => {
         expect(getContrastColor('')).toBe('#000000')        // 空字串
         expect(getContrastColor('#12345')).toBe('#000000')  // 5 碼
     })
+})
+
+describe('normalizeHex', () => {
+    it.each([['#3b82f6', '#3B82F6'], ['fff000', '#FFF000'], [' #abc ', '#AABBCC'], ['＃123456', '#123456']])('%s → %s', (a, b) => expect(normalizeHex(a)).toBe(b))
+    it.each(['', '#12345', 'zzzzzz', '#1234567'])('看不懂的「%s」回 null', v => expect(normalizeHex(v)).toBeNull())
 })

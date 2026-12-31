@@ -5,6 +5,11 @@ interface LinkPreviewResult {
     image?: string | null
 }
 
+export type InboxPickedFile =
+    | { kind: 'image'; originalName: string; ext: string; bytes: ArrayBuffer }
+    | { kind: 'file'; storedName: string; originalName: string; size: number; ext: string }
+    | { kind: 'error'; originalName: string; error: string }
+
 export interface IElectronAPI {
     openLink: (url: string) => void
     openExternal: (url: string) => void
@@ -15,7 +20,12 @@ export interface IElectronAPI {
         size: number
         ext: string
     } | null>
-    openFile: (storedName: string) => Promise<void>
+    /** 收件匣「上傳檔案」：多選。圖片回 bytes（renderer 自己壓縮存檔），其他檔案已複製好；取消回 [] */
+    selectFilesForInbox?: () => Promise<InboxPickedFile[]>
+    /** 收件匣拖進來的一般檔案：存進 files 資料夾 */
+    saveFileBytes?: (bytes: ArrayBuffer, originalName: string) => Promise<{ storedName: string; originalName: string; size: number; ext: string }>
+    /** 有沒有打開 */
+    openFile: (storedName: string) => Promise<boolean>
     /** 用系統預設看圖程式開圖片卡的實體檔；不是圖片或找不到回 false */
     openImage?: (storedName: string) => Promise<boolean>
     /** 舊版 base64 圖片：寫暫存檔後用看圖程式開 */

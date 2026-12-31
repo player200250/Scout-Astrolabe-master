@@ -9,6 +9,8 @@ export interface LinkPreviewResult {
     title?: string
     description?: string
     image?: string | null
+    /** 網頁讀不到（title 是給人看的說明，不是真的標題） */
+    failed?: boolean
 }
 
 /**

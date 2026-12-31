@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { useIsDarkMode } from '@tldraw/editor'
 import type { Editor } from '@tldraw/editor'
 import type { TLCardShape } from '../type/CardShape'
 import { BoardsContext } from '../BoardsContext'
@@ -22,7 +23,7 @@ function TagsDisplay({ tags }: { tags: string[] }) {
             {tags.map(tag => (
                 <span key={tag} style={{
                     background: '#eff6ff', color: '#2563eb',
-                    borderRadius: 8, padding: '1px 7px', fontSize: 10, fontWeight: 500,
+                    borderRadius: 8, padding: '1px 7px', fontSize: 12, fontWeight: 500,
                 }}>
                     #{tag}
                 </span>
@@ -41,6 +42,7 @@ export interface CardContentProps {
 export function CardContent({ editor, shape, isEditing, exitEdit }: CardContentProps) {
     const p = shape.props
     const boards = useContext(BoardsContext)
+    const isDark = useIsDarkMode()
 
     switch (p.type) {
         case 'text':
@@ -80,6 +82,7 @@ export function CardContent({ editor, shape, isEditing, exitEdit }: CardContentP
                     isEditing={isEditing}
                     exitEdit={exitEdit}
                     getEmbedData={getEmbedData}
+                    dark={isDark}
                 />
             )
         case 'board': {
@@ -89,6 +92,7 @@ export function CardContent({ editor, shape, isEditing, exitEdit }: CardContentP
                     shape={shape}
                     boardName={linkedBoard?.name ?? p.text}
                     boardThumbnail={linkedBoard?.thumbnail ?? null}
+                    missing={!linkedBoard}
                 />
             )
         }
@@ -97,11 +101,11 @@ export function CardContent({ editor, shape, isEditing, exitEdit }: CardContentP
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
                     <div style={{
                         padding: '8px 14px',
-                        background: '#dbeafe',
+                        background: isDark ? '#1e3a5f' : '#dbeafe',
                         borderBottom: '2px solid #3b82f6',
                         fontSize: 12,
                         fontWeight: 600,
-                        color: '#1d4ed8',
+                        color: isDark ? '#bfdbfe' : '#1d4ed8',
                         flexShrink: 0,
                         display: 'flex',
                         alignItems: 'center',

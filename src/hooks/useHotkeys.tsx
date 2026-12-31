@@ -3,6 +3,7 @@
 
 import { useEffect } from 'react'
 import type { Editor } from 'tldraw'
+import { zoomStep } from '../utils/boardZoom'
 
 export interface HotkeyActions {
     createTextCard: () => void
@@ -15,6 +16,8 @@ export interface HotkeyActions {
     openSearch: () => void
     openHotkeyPanel: () => void
     openQuickSwitcher?: () => void
+    /** 有選取就看選取的，沒有就看全部 */
+    zoomToFit?: () => void
     onDeleteShapes?: (ids: string[]) => void
 }
 
@@ -62,11 +65,11 @@ export function useHotkeys(editor: Editor | null, actions: HotkeyActions) {
                     case '=':
                     case '+':
                         e.preventDefault()
-                        editor.zoomIn(editor.getViewportScreenCenter(), { animation: { duration: 150 } })
+                        zoomStep(editor, 1)
                         return
                     case '-':
                         e.preventDefault()
-                        editor.zoomOut(editor.getViewportScreenCenter(), { animation: { duration: 150 } })
+                        zoomStep(editor, -1)
                         return
                     case '0':
                         e.preventDefault()
@@ -94,11 +97,7 @@ export function useHotkeys(editor: Editor | null, actions: HotkeyActions) {
                         case 'F':
                         case 'f':
                             e.preventDefault()
-                            if (editor.getSelectedShapeIds().length > 0) {
-                                editor.zoomToSelection({ animation: { duration: 300 } })
-                            } else {
-                                editor.zoomToFit({ animation: { duration: 300 } })
-                            }
+                            actions.zoomToFit?.()
                             return
                     }
                 }

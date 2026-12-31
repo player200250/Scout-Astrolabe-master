@@ -30,7 +30,6 @@ export interface CommandActions {
     openOverview: () => void
     newBoard: () => void
     quickCapture: () => void
-    openInboxTriage: () => void
     openSearch: () => void
     openCardLibrary: () => void
     openTaskCenter: () => void
@@ -63,7 +62,7 @@ export function buildCommands(a: CommandActions): Command[] {
         // 工具
         // 「整理收件匣」刻意不與「前往收件匣」同圖示——同一列表裡兩個 Inbox 只差文字，
         // 掃視時會看成重複項；PackageOpen ＝「把收進來的東西拆開分類」。
-        { id: 'open-inbox-triage', title: '整理收件匣', icon: 'inboxTriage', group: '工具', keywords: 'triage inbox gtd 收件匣 整理 清空', shortcut: 'Ctrl+Shift+E', run: a.openInboxTriage },
+        { id: 'open-inbox-triage', title: '整理收件匣', icon: 'inboxTriage', group: '工具', keywords: 'triage inbox gtd 收件匣 整理 清空', shortcut: 'Ctrl+Shift+E', run: a.goToInbox },
         { id: 'open-search', title: '搜尋卡片', icon: 'search', group: '工具', keywords: 'search find 搜尋', shortcut: 'Ctrl+F', run: a.openSearch },
         { id: 'open-card-library', title: '卡片庫', icon: 'cardLibrary', group: '工具', keywords: 'card library 卡片庫', shortcut: 'Ctrl+Shift+L', run: a.openCardLibrary },
         { id: 'open-task-center', title: '任務中心', icon: 'taskCenter', group: '工具', keywords: 'task todo 任務', run: a.openTaskCenter },

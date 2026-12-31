@@ -119,7 +119,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
     const isDarkMode = useIsDarkMode() // hook 不能放進 || 後面（會被短路＝條件式呼叫）
     const isDarkSurface = props.color === 'dark' || isDarkMode
     const textColor = isDarkSurface ? '#e2e8f0' : '#333'
-    const mutedColor = isDarkSurface ? '#94a3b8' : '#aaa'
+    const mutedColor = isDarkSurface ? '#94a3b8' : '#6b7280'
     const borderColor = isDarkSurface ? '#334155' : '#eee'
 
     const containerRef = useRef<HTMLDivElement>(null)
@@ -134,35 +134,42 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
         editor.updateShape({ id, type: 'card', props: { todos: newTodos } })
     }, [editor, id])
 
+    // 一律從 editor 讀最新的：離開卡片時「存打到一半的新項目」和「存改過的文字」會接連發生，
+    // 拿 render 當下那份 todos 來改，後面那次會把前面那次蓋掉
+    const latestTodos = useCallback(() => editor.getShape<TLCardShape>(id)?.props.todos ?? [], [editor, id])
+
     const toggle = useCallback((todoId: string) => {
         // 勾掉時一併清掉暫緩
-        const updated = todos.map(t => t.id === todoId ? clearPauseOnCheck({ ...t, checked: !t.checked }) : t)
+        const updated = latestTodos().map(t => t.id === todoId ? clearPauseOnCheck({ ...t, checked: !t.checked }) : t)
         updateTodos(updated)
-    }, [todos, updateTodos])
+    }, [latestTodos, updateTodos])
 
+    const newTextRef = useRef(newText)
+    newTextRef.current = newText
     const addTodo = useCallback(() => {
-        const trimmed = newText.trim()
-        if (!trimmed) return
+        const trimmed = newTextRef.current.trim()
+        if (!trimmed || !editor.getShape(id)) return
+        newTextRef.current = '' // 離開時可能連續呼叫兩次，別加成兩項
         const newTodo: TodoItem = { id: `todo_${Date.now()}`, text: trimmed, checked: false }
-        updateTodos([...todos, newTodo])
+        updateTodos([...latestTodos(), newTodo])
         setNewText('')
-    }, [newText, todos, updateTodos])
+    }, [editor, id, latestTodos, updateTodos])
 
     const deleteTodo = useCallback((todoId: string) => {
-        const updated = todos.filter(t => t.id !== todoId)
+        const updated = latestTodos().filter(t => t.id !== todoId)
         updateTodos(updated)
         requestAnimationFrame(() => containerRef.current?.focus())
-    }, [todos, updateTodos])
+    }, [latestTodos, updateTodos])
 
     const updateTodoText = useCallback((todoId: string, text: string) => {
-        const updated = todos.map(t => t.id === todoId ? { ...t, text } : t)
+        const updated = latestTodos().map(t => t.id === todoId ? { ...t, text } : t)
         editor.updateShape({ id, type: 'card', props: { todos: updated } })
-    }, [editor, id, todos])
+    }, [editor, id, latestTodos])
 
     const updateTodoDueDate = useCallback((todoId: string, dueDate: string | undefined) => {
-        const updated = todos.map(t => t.id === todoId ? { ...t, dueDate: dueDate || null } : t)
+        const updated = latestTodos().map(t => t.id === todoId ? { ...t, dueDate: dueDate || null } : t)
         editor.updateShape({ id, type: 'card', props: { todos: updated } })
-    }, [editor, id, todos])
+    }, [editor, id, latestTodos])
 
     const updateTitle = useCallback((text: string) => {
         editor.updateShape({ id, type: 'card', props: { text } })
@@ -181,12 +188,15 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
         if (!cardRoot) return
         const onFocusOut = (e: FocusEvent) => {
             if (cardRoot.contains(e.relatedTarget as Node | null)) return
+            addTodo() // 新項目打到一半就點外面：照樣存起來
             exitRef.current()
             if (editor.getEditingShapeId() === id) editor.setEditingShape(null)
         }
         cardRoot.addEventListener('focusout', onFocusOut as EventListener)
         return () => cardRoot.removeEventListener('focusout', onFocusOut as EventListener)
-    }, [isEditing, editor, id])
+    }, [isEditing, editor, id, addTodo])
+    // 按 Esc 離開、收件匣換到別張卡：沒有 focusout，靠這裡存
+    useEffect(() => { if (isEditing) return addTodo }, [isEditing, addTodo])
 
     return (
         <div
@@ -238,7 +248,8 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
             <div ref={listRef} style={{ overflow: 'hidden', flexGrow: 1, minHeight: 0 }}>
              <div ref={listContentRef} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {todos.map(t => {
-                    const dueDateStatus = getDueDateStatus(t.dueDate ?? undefined)
+                    // 已完成的不再標逾期／今天（同任務中心）
+                    const dueDateStatus = t.checked ? null : getDueDateStatus(t.dueDate ?? undefined)
                     const paused = isPausedTodo(t)
                     return (
                         <div key={t.id} data-todo-id={t.id} title={paused ? '暫緩中（右鍵可恢復）' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minHeight: ITEM_HEIGHT, flexWrap: isEditing ? 'wrap' : 'nowrap' }}>
@@ -288,7 +299,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                             border: dueDateStatus ? `1px solid ${dueDateStatus.color}44` : '1px solid #e8e8e8',
                                             outline: 'none',
                                             fontSize: 11,
-                                            color: dueDateStatus ? dueDateStatus.color : '#bbb',
+                                            color: dueDateStatus ? dueDateStatus.color : '#6b7280',
                                             background: dueDateStatus ? dueDateStatus.bg : '#fafafa',
                                             borderRadius: 4,
                                             padding: '1px 3px',
@@ -321,14 +332,14 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                     {/* 到期日 badge（未完成、沒暫緩才顯示） */}
                                     {dueDateStatus && !t.checked && !paused && (
                                         <span style={{
-                                            fontSize: 10, fontWeight: 500,
+                                            fontSize: 12, fontWeight: 500,
                                             color: dueDateStatus.color,
                                             background: dueDateStatus.bg,
                                             borderRadius: 4,
                                             padding: '1px 5px',
                                             flexShrink: 0,
                                             border: `1px solid ${dueDateStatus.color}33`,
-                                            whiteSpace: 'nowrap', marginTop: 5,
+                                            whiteSpace: 'nowrap', marginTop: 4,
                                         }}>
                                             {dueDateStatus.label}
                                         </span>
@@ -345,7 +356,7 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                         <button
                             onClick={addTodo}
                             onPointerDown={(e) => e.stopPropagation()}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18 }}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: textColor }}
                         >
                             +
                         </button>

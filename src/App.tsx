@@ -33,7 +33,6 @@ import { HotkeyPanel } from './components/HotkeyPanel'
 import { KnowledgeGraph } from './components/KnowledgeGraph'
 import { CardLibrary } from './components/CardLibrary'
 import { QuickCapture } from './components/QuickCapture'
-import { InboxTriage } from './components/InboxTriage'
 import { TagManager } from './components/TagManager'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { CommandPalette } from './components/CommandPalette'
@@ -42,7 +41,8 @@ import { OnboardingModal } from './components/OnboardingModal'
 import { TrashPanel } from './components/TrashPanel'
 import { DeleteBoardDialog } from './components/DeleteBoardDialog'
 import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, INBOX_BOARD_ID, JUMP_DELAY_MS, Z_MODAL_BACKDROP } from './constants'
-import { getCardShapes } from './utils/snapshot'
+import { inboxActiveCount } from './utils/inboxModel'
+import { getTodayStr } from './utils/date'
 import { reviewTargetFor } from './utils/journalCards'
 import type { ReviewTarget } from './utils/journalCards'
 import { onAppEvent } from './utils/appEvents'
@@ -62,7 +62,7 @@ export default function App() {
         handleRestore, handleSaveJournal, handleCreateJournalBoard,
         handleMoveCardsToBoard, handleCreateBoard,
         handleToggleCollapse, handleGoToInbox, handleReorderBoards,
-        handleAddCardToInbox, handleAddTodoToInbox, handleUpdateInboxCardProps, handleTrashInboxCard, handleTrashCard,
+        handleAddCardToInbox, handleAddTodoToInbox, handleTrashCard,
         recentlyTrashedShapeIds,
         handleCreateFolder, handleSetFolder, handleDeleteFolder,
         handleRewriteTag, handleEditTodo, handleAddTodoCard, handleAddTodoItem, handleUpdateCardText, handleRestoreTrashedCard,
@@ -158,7 +158,7 @@ export default function App() {
         onOpenBoard: (id) => { showOnly(null); handleSwitch(id) },
         onOpenTaskCenter: () => showOnly('taskCenter'),
         onOpenJournal: () => { showOnly(null); openReviewAt({ tab: 'journal', date: new Date() }) },
-        onOpenInbox: () => showOnly('inboxTriage'),
+        onOpenInbox: () => { showOnly(null); handleGoToInbox() },
         onOpenDataSafety: () => showOnly('dataSafety'),
         onSearch: (query) => { setSwitcherQuery(query); setSwitcherKey(k => k + 1); showOnly('quickSwitcher') },
         onQuickCapture: handleAddCardToInbox,
@@ -166,7 +166,7 @@ export default function App() {
 
     // Claude Code（MCP）：寫入一樣走既有 handler，主視窗仍是唯一寫入者（ADR 0010）
     useMcpBridge(boards, loading, {
-        onAddToInbox: handleAddCardToInbox, onEditTodo: handleEditTodo,
+        onAddToInbox: text => handleAddCardToInbox(text, 'claude'), onEditTodo: handleEditTodo,
         onSaveJournal: handleSaveJournal, onTrashCard: handleTrashCard,
         onAddTodoCard: handleAddTodoCard, onAddTodoItem: handleAddTodoItem,
         onUpdateCardText: handleUpdateCardText,
@@ -182,7 +182,6 @@ export default function App() {
         openOverview: () => openPanel('overview'),
         newBoard: handleNew,
         quickCapture: () => openPanel('quickCapture'),
-        openInboxTriage: () => openPanel('inboxTriage'),
         openSearch: () => openPanel('search'),
         openCardLibrary: () => openPanel('cardLibrary'),
         openTaskCenter: () => openPanel('taskCenter'),
@@ -220,7 +219,8 @@ export default function App() {
     const inboxCardCount = useMemo(() => {
         const inboxBoard = boards.find(b => b.isInbox)
         if (!inboxBoard?.snapshot) return 0
-        return getCardShapes(inboxBoard.snapshot).length
+        // 不含延後中、已轉成任務的（收件匣新版，開發 5）
+        return inboxActiveCount(inboxBoard.snapshot, getTodayStr())
     }, [boards])
 
     useGlobalHotkeys({ openPanel, togglePanel, goToInbox: handleGoToInbox })
@@ -250,6 +250,8 @@ export default function App() {
                     onQuickCapture={() => openPanel('quickCapture')}
                     onCardTrashed={handleCardTrashed}
                     recentlyTrashedShapeIds={recentlyTrashedShapeIds}
+                    onMoveCardsToBoard={handleMoveCardsToBoard}
+                    onRestoreTrashedCard={handleRestoreTrashedCard}
                 />
             )}
 
@@ -414,15 +416,6 @@ export default function App() {
                 <QuickCapture
                     onSave={text => { handleAddCardToInbox(text); closePanel('quickCapture') }}
                     onClose={() => closePanel('quickCapture')}
-                />
-            )}
-            {panels.inboxTriage && (
-                <InboxTriage
-                    boards={boards}
-                    onMoveCard={(shapeId, targetBoardId) => handleMoveCardsToBoard([shapeId], targetBoardId)}
-                    onUpdateCardProps={handleUpdateInboxCardProps}
-                    onTrashCard={handleTrashInboxCard}
-                    onClose={() => closePanel('inboxTriage')}
                 />
             )}
             {panels.onboarding && (

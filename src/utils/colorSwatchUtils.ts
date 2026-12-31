@@ -14,3 +14,11 @@ export function getContrastColor(hex: string): '#000000' | '#ffffff' {
     const b = parseInt(clean.slice(4, 6), 16)
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5 ? '#000000' : '#ffffff'
 }
+
+/** 使用者打的色碼 → `#RRGGBB`；沒打 #、三碼縮寫、全形 ＃ 都收，看不懂回 null */
+export function normalizeHex(input: string): string | null {
+    const s = input.trim().replace(/^[#＃]/, '').toUpperCase()
+    if (/^[0-9A-F]{6}$/.test(s)) return `#${s}`
+    if (/^[0-9A-F]{3}$/.test(s)) return `#${[...s].map(c => c + c).join('')}`
+    return null
+}

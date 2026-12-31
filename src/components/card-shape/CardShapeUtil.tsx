@@ -9,6 +9,7 @@ import {
     Rectangle2d,
     ShapeUtil,
     useIsDarkMode,
+    useValue,
 } from '@tldraw/editor'
 import { resizeBox, type TLResizeInfo, type Editor } from 'tldraw'
 
@@ -18,7 +19,7 @@ import { CARD_COLORS, STICKY_COLORS, STICKY_COLOR_LIST, cardBackground } from '.
 import type { StickyColor } from './type/CardShape'
 import { Z_MODAL } from '../../constants'
 import { emitAppEvent, onAppEvent } from '../../utils/appEvents'
-import { openStoredFile } from '../../platform/fileStore'
+import { openFileCard } from '../../utils/openFileCard'
 import * as imageStore from '../../platform/imageStore'
 
 function toStickyColor(color: string): StickyColor {
@@ -54,16 +55,18 @@ function CardShapeComponent({ shape, editor }: { shape: TLCardShape; editor: Edi
     const [showTextModal, setShowTextModal] = useState(false)
     const cardInnerRef = useRef<HTMLDivElement>(null)
 
-    const isEditing = editor.getEditingShapeId() === shape.id || p.state === 'editing'
+    // 要用 useValue 訂閱：直接讀的話，離開編輯時這張卡不會重畫，會一直以為還在編輯（表格改完字就拖不動）
+    const isEditingShape = useValue('card editing', () => editor.getEditingShapeId() === shape.id, [editor, shape.id])
+    const isEditing = isEditingShape || p.state === 'editing'
     const shouldInnerDivCaptureEvents = isEditing
     const colorStyle = CARD_COLORS[p.color ?? 'none']
     const isSticky = p.type === 'sticky'
     const stickyStyle = isSticky ? STICKY_COLORS[toStickyColor(p.color)] : null
-    // 文字卡在唯讀模式是否要讓內容捕捉指標事件（否則 tldraw 會把整卡當可拖曳單元、內容 pointer-events:none）。
+    // 文字卡、日記卡在唯讀模式是否要讓內容捕捉指標事件（否則 tldraw 會把整卡當可拖曳單元、內容 pointer-events:none）。
     // 條件＝內容含「需要在唯讀時被點」的互動元素：站內 [[連結]]、外部 <a> 超連結、或摺疊區塊（點 summary 收合）。
     // Cache 起來，避免每次 render 都掃 O(text.length)。
     const hasLinks = useMemo(
-        () => p.type === 'text' && !!p.text && (
+        () => (p.type === 'text' || p.type === 'journal') && !!p.text && (
             p.text.includes('[[') ||          // 站內 [[連結]]
             p.text.includes('<a ') ||         // 外部超連結
             p.text.includes('toggle-block')   // 摺疊區塊：點 summary 要能收合
@@ -329,6 +332,7 @@ function CardShapeComponent({ shape, editor }: { shape: TLCardShape; editor: Edi
                     }}
                 >
                     <div
+                        className="card-edit-modal"
                         style={{
                             width: '680px', maxWidth: '90vw', maxHeight: '80vh',
                             background: T.bgPanel, borderRadius: 16,
@@ -440,7 +444,7 @@ export class CardShapeUtil extends ShapeUtil<TLCardShape> {
                 return { id: shape.id, type: shape.type }
             } else if (type === 'file') {
                 if (shape.props.storedName) {
-                    openStoredFile(shape.props.storedName)
+                    void openFileCard(shape.props.storedName)
                 }
                 return { id: shape.id, type: shape.type }
             } else if (type === 'text' || type === 'journal') {

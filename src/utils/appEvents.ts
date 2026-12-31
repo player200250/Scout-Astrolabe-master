@@ -53,6 +53,9 @@ export interface AppEventPayloads {
     /** clearHistory：建完清掉復原紀錄（MCP restore_card：不然 Ctrl+Z 會把剛救回的卡再刪掉，而且這次不進垃圾桶） */
     'restore-deleted-card': DeletedCardRecord & { clearHistory?: boolean }
 
+    /** 刪除目前白板上的卡片並放進垃圾桶（卡片上的 ✕） */
+    'trash-cards': { shapeIds: string[] }
+
     /** 雙擊白板卡片，切換到對應白板 */
     'board-card-enter': { linkedBoardId: string }
 
@@ -92,6 +95,9 @@ export interface AppEventPayloads {
          * editor 端自己再產一次會跟存檔的對不上，之後依 id 勾選、記番茄都會找不到。
          */
         kind?: { type: 'text' | 'todo'; text: string; todos: { id: string; text: string; checked: boolean; dueDate: string | null }[] }
+
+        /** snapshot 裡那份 meta（例如 MCP 記的 source: 'claude'），editor 端建卡要跟存檔一致 */
+        meta?: Record<string, unknown>
     }
 
     /**

@@ -6,6 +6,30 @@ export interface EmbedData {
     domain: string
 }
 
+/** 補上 https://；已經有 http(s) 或其他協定（mailto: 等）的照原樣 */
+export function normalizeUrl(raw: string): string {
+    const url = raw.trim()
+    if (!url || /^[a-z][a-z\d+.-]*:\/\//i.test(url) || /^(mailto|tel):/i.test(url)) return url
+    return `https://${url}`
+}
+
+/** 沒打 https:// 時，這些結尾比較像檔名而不是網站 */
+const FILE_EXT = /\.(md|txt|js|ts|jsx|tsx|json|css|html?|py|cs|cpp|java|rs|sh|pdf|docx?|xlsx?|pptx?|csv|zip|rar|7z|exe|png|jpe?g|gif|svg|webp|psd|mp3|mp4|mov|wav)$/i
+
+/** 貼上的純文字是不是一個網址。「hello」「你好」「3.14」「main.ts」都不是 */
+export function looksLikeUrl(raw: string): boolean {
+    const text = raw.trim()
+    if (!text || /\s/.test(text)) return false
+    const hasScheme = /^https?:\/\//i.test(text)
+    let host: string
+    try { host = new URL(hasScheme ? text : `https://${text}`).hostname } catch { return false }
+    if (hasScheme) return true
+    if (/^[^/?#]*@/.test(text)) return false // 電子郵件
+    if (/^[^/?#]*[。．｡]/.test(text)) return false // 全形句號：URL 會把它當成點，但那是一句話
+    if (!/\.([a-z]{2,}|xn--[a-z\d-]+)$/i.test(host)) return false
+    return /[/?#]/.test(text) || /^www\./i.test(text) || !FILE_EXT.test(text)
+}
+
 export function getEmbedData(url: string): EmbedData {
     const trimmedUrl = url.trim()
     let domain = trimmedUrl
@@ -20,8 +44,9 @@ export function getEmbedData(url: string): EmbedData {
         if (domain.includes('youtube.com') || domain.includes('youtu.be')) {
             let videoId = ''
             if (urlObj.hostname.includes('youtube.com')) {
-                if (urlObj.pathname.startsWith('/shorts/')) {
-                    videoId = urlObj.pathname.replace('/shorts/', '').split('/')[0]
+                const byPath = urlObj.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)
+                if (byPath) {
+                    videoId = byPath[1]
                 } else {
                     videoId = new URLSearchParams(urlObj.search).get('v') || ''
                 }
@@ -64,6 +89,8 @@ export interface LinkMeta {
     title?: string
     description?: string
     thumbnail?: string
+    /** 網頁讀不到；title 是「無法讀取網頁」 */
+    failed?: boolean
 }
 
 /**
@@ -84,7 +111,8 @@ export async function fetchLinkMeta(url: string, embed: EmbedData): Promise<Link
                 const res = await fetch(oembedEndpoint)
                 if (res.ok) {
                     const data = await res.json() as { title?: string; thumbnail_url?: string }
-                    return { title: data.title, thumbnail: data.thumbnail_url }
+                    // 部分直播會回 200 但沒有標題，改走下面的網頁解析
+                    if (data.title) return { title: data.title, thumbnail: data.thumbnail_url }
                 }
             }
         } catch { /* network failure — fall through */ }
@@ -97,6 +125,7 @@ export async function fetchLinkMeta(url: string, embed: EmbedData): Promise<Link
             title: meta.title,
             description: meta.description ?? undefined,
             thumbnail: meta.image ?? undefined,
+            ...(meta.failed && { failed: true }),
         }
     }
 

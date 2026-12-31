@@ -11,6 +11,7 @@ import { Dashboard } from './Dashboard'
 import { ErrorBoundary } from './ErrorBoundary'
 import { useIsDark } from '../theme/ThemeContext'
 import { stagedVisibility } from '../utils/staging'
+import { InboxBoard } from './inbox/InboxBoard'
 
 // tldraw 預設從 cdn.tldraw.com 抓字型、圖示、翻譯檔（v1.8.4 測試報告 P1-1）：
 // 斷網又沒有快取時，翻譯檔抓不到變成 unhandledrejection，整個 App 被錯誤畫面蓋掉。
@@ -62,6 +63,9 @@ interface WhiteboardProps {
     onQuickCapture: () => void
     onCardTrashed?: () => void
     recentlyTrashedShapeIds: React.MutableRefObject<Set<string>>
+    /** 收件匣新版（開發 5）用：搬卡（可帶 editor 裡最新的 shape）、從垃圾桶還原 */
+    onMoveCardsToBoard: (shapeIds: string[], targetBoardId: string, sourceBoardId?: string, live?: Record<string, unknown>) => number
+    onRestoreTrashedCard: (shapeId: string, boardId: string | null) => Promise<{ boardId: string; boardName: string } | string>
 }
 
 export function Whiteboard({
@@ -69,7 +73,7 @@ export function Whiteboard({
     onCreateBoard, onSwitchBoard, sidebarWidth, isInboxBoard, onMoveCard, 
     onOpenTaskCenter, onOpenTodayJournal,
     onOpenOverview, onQuickCapture, onCardTrashed,
-    recentlyTrashedShapeIds,
+    recentlyTrashedShapeIds, onMoveCardsToBoard, onRestoreTrashedCard,
 }: WhiteboardProps) {
     const boardInfos = boards.map(b => ({ id: b.id, name: b.name, thumbnail: b.thumbnail }))
     const { forwardLinks, backlinks, cardIndex } = useBacklinks(boards)
@@ -92,6 +96,25 @@ export function Whiteboard({
                 onOpenOverview={onOpenOverview}
                 onQuickCapture={onQuickCapture}
                 sidebarWidth={sidebarWidth}
+            />
+        )
+    }
+
+    // 收件匣不畫白板，改成左清單、右詳情（開發 5 第一期）；資料照樣是這塊白板的 snapshot
+    if (isInboxBoard) {
+        return (
+            <InboxBoard
+                board={board}
+                boards={boards}
+                assetUrls={TLDRAW_ASSET_URLS}
+                onSaveBoard={onSaveBoard}
+                onSwitchBoard={onSwitchBoard}
+                jumpRef={jumpRef}
+                sidebarWidth={sidebarWidth}
+                onMoveCards={onMoveCardsToBoard}
+                onRestoreTrashedCard={onRestoreTrashedCard}
+                onCardTrashed={onCardTrashed}
+                recentlyTrashedShapeIds={recentlyTrashedShapeIds}
             />
         )
     }

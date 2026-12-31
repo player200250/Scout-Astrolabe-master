@@ -1,7 +1,7 @@
-import { useMemo, useCallback, useState } from 'react'
+import { useMemo, useCallback, useState, useRef, useEffect } from 'react'
 import { Editor } from 'tldraw'
 import type { TLCardShape, TLCardProps } from '../type/CardShape'
-import { fetchLinkMeta, type EmbedData } from '../utils/embedUtils'
+import { fetchLinkMeta, normalizeUrl, type EmbedData } from '../utils/embedUtils'
 import { openLink as openLinkExternal } from '../../../platform/linkOpener'
 
 interface LinkContentProps {
@@ -10,13 +10,25 @@ interface LinkContentProps {
     isEditing: boolean
     exitEdit: () => void
     getEmbedData: (url: string) => EmbedData
+    /** 深色模式用深底（收件匣 2026-12-26、白板 2026-12-31 起：白底刺眼） */
+    dark?: boolean
+    /** 收件匣詳情：高度跟著內容、縮圖完整顯示、不顯示雙擊提示 */
+    inInbox?: boolean
 }
 
-export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }: LinkContentProps) => {
+const LIGHT = { card: '#ffffff', visual: '#f1f3f5', placeholder: '#f5f7fa', host: '#007aff', title: '#1a1a1a', desc: '#666', inputBorder: '#333', inputBg: undefined as string | undefined, inputText: undefined as string | undefined, divider: 'rgba(0,0,0,0.05)' }
+const DARK = { card: '#172135', visual: '#1e293b', placeholder: '#1e293b', host: '#93c5fd', title: '#e2e8f0', desc: '#a3b1c6', inputBorder: '#2b384e', inputBg: '#0f172a', inputText: '#e2e8f0', divider: '#2b384e' }
+
+export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData, dark = false, inInbox = false }: LinkContentProps) => {
     const p = shape.props
+    const c = dark ? DARK : LIGHT
 
     // ✅ 所有 Hook 必須在最上面
     const [isHovered, setIsHovered] = useState(false)
+    // 縮圖載不到就退回地球圖示；記住是哪一張，換了網址會重新試
+    const [brokenCover, setBrokenCover] = useState<string | null>(null)
+    const coverSrc = p.image || p.thumbnail || null
+    const cover = coverSrc === brokenCover ? null : coverSrc
 
     const displayHost = useMemo(() => {
         if (!p.url) return 'LINK'
@@ -28,44 +40,57 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
         }
     }, [p.url])
 
-    const updateLinkData = useCallback(async (inputUrl: string, isFinal: boolean = false, fromBlur: boolean = false) => {
-        if (!inputUrl.trim() && fromBlur) {
+    // 開始編輯時的網址：判斷有沒有換、以及 Esc 還原用。離開編輯就清掉
+    const originalUrl = useRef<string | null>(null)
+    useEffect(() => {
+        if (isEditing) originalUrl.current ??= p.url ?? ''
+        else originalUrl.current = null
+    }, [isEditing, p.url])
+
+    const patch = (props: Partial<TLCardProps>) => editor.updateShape<TLCardShape>({ id: shape.id, type: 'card', props })
+
+    const commitUrl = async (input: string, fromBlur = false) => {
+        const before = originalUrl.current
+        if (before === null) return // 已經存過：Enter 之後輸入框消失時還會再來一次 blur
+        originalUrl.current = null
+        if (!input.trim() && fromBlur) {
             editor.deleteShapes([shape.id])
             return
         }
-        const embedData = getEmbedData(inputUrl)
-        const { embedUrl, isEmbeddable } = embedData
-        const LINK_W = isEmbeddable ? 400 : 280
-        const targetH = isEmbeddable ? 300 : 200
-
-        const updatePayload: Partial<TLCardProps> = {
-            url: inputUrl,
-            linkEmbedUrl: embedUrl,
-            w: LINK_W,
-            h: targetH,
-            state: isFinal ? 'idle' : 'editing',
-        }
-
-        if (isFinal && inputUrl) {
-            const meta = await fetchLinkMeta(inputUrl, embedData)
-            if (meta.title)       updatePayload.title       = meta.title
-            if (meta.description) updatePayload.description = meta.description
-            if (meta.thumbnail)   updatePayload.thumbnail   = meta.thumbnail
-        }
-
-        editor.updateShape<TLCardShape>({
-            id: shape.id,
-            type: 'card',
-            props: updatePayload,
+        const url = normalizeUrl(input)
+        const embedData = getEmbedData(url)
+        const changed = url !== normalizeUrl(before)
+        patch({
+            url,
+            linkEmbedUrl: embedData.embedUrl,
+            state: 'idle',
+            // 影片和一般連結的預設大小不同，種類有變才改；否則保留使用者拉過的大小
+            ...(embedData.isEmbeddable !== getEmbedData(before).isEmbeddable && (embedData.isEmbeddable ? { w: 400, h: 300 } : { w: 280, h: 200 })),
+            // 換了網址，上一個網站的資料全部清掉
+            ...(changed && { title: '', description: '', thumbnail: '', image: null }),
         })
+        exitEdit()
+        if (!url) return
 
-        if (isFinal) exitEdit()
-    }, [editor, shape.id, getEmbedData, exitEdit])
+        const meta = await fetchLinkMeta(url, embedData)
+        const now = editor.getShape<TLCardShape>(shape.id)
+        if (!now || now.props.url !== url) return // 等待時卡被刪了，或又換了網址
+        if (!changed && (meta.failed || !meta.title)) return // 同一個網址這次讀不到：留著原本的資料
+        patch({ title: meta.title ?? '', description: meta.description ?? '', thumbnail: meta.thumbnail ?? '' })
+    }
+
+    const cancelEdit = () => {
+        const before = originalUrl.current ?? p.url ?? ''
+        originalUrl.current = null
+        // 影片卡進入編輯時會先拿掉 linkEmbedUrl，取消要還回來
+        patch({ url: before, linkEmbedUrl: getEmbedData(before).embedUrl, state: 'idle' })
+        exitEdit()
+    }
 
     const openLink = useCallback(() => {
         const rawUrl = p.url
         if (!rawUrl) return
-        const formattedUrl = rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`
+        const formattedUrl = normalizeUrl(rawUrl)
         openLinkExternal(formattedUrl)
     }, [p.url])
 
@@ -102,29 +127,29 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
             <div
                 style={{
                     width: '100%', height: '100%', display: 'flex', alignItems: 'center',
-                    padding: '24px', boxSizing: 'border-box', backgroundColor: '#fff'
+                    padding: '24px', boxSizing: 'border-box', backgroundColor: c.card
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
             >
                 <input
                     autoFocus
                     value={p.url ?? ''}
-                    onChange={(e) => updateLinkData(e.target.value, false)}
-                    onBlur={(e) => updateLinkData(e.target.value, true, true)}
+                    onChange={(e) => patch({ url: e.target.value })}
+                    onBlur={(e) => void commitUrl(e.target.value, true)}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter') updateLinkData(e.currentTarget.value, true)
-                        if (e.key === 'Escape') exitEdit()
+                        if (e.key === 'Enter') void commitUrl(e.currentTarget.value)
+                        if (e.key === 'Escape') cancelEdit()
                     }}
                     onPaste={(e) => {
                         const text = e.clipboardData.getData('text/plain').trim()
                         if (text.startsWith('http')) {
                             e.preventDefault()
-                            updateLinkData(text, true)
+                            void commitUrl(text)
                         }
                     }}
                     placeholder="貼上網址或影片連結..."
                     style={{
-                        width: '100%', padding: '16px', border: '2px solid #333', borderRadius: '12px',
+                        width: '100%', padding: '16px', border: `2px solid ${c.inputBorder}`, borderRadius: '12px', background: c.inputBg, color: c.inputText,
                         outline: 'none', fontSize: '16px', fontWeight: 500, boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
                     }}
                 />
@@ -138,7 +163,7 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
             onMouseLeave={() => setIsHovered(false)}
             style={{
                 height: '100%', width: '100%', display: 'flex', flexDirection: 'column',
-                backgroundColor: '#ffffff', overflow: 'hidden',
+                backgroundColor: c.card, overflow: 'hidden',
                 pointerEvents: 'none',
                 userSelect: 'none',
                 position: 'relative',
@@ -169,10 +194,12 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
             {/* 上方視覺區域 */}
             <div style={{
                 width: '100%',
-                height: p.linkEmbedUrl ? '65%' : (p.image ? '55%' : '40%'),
-                backgroundColor: '#f1f3f5',
+                ...(inInbox
+                    ? (p.linkEmbedUrl ? { aspectRatio: '16 / 9' } : cover ? {} : { height: 96 })
+                    : { height: p.linkEmbedUrl ? '65%' : (cover ? '50%' : '40%') }),
+                backgroundColor: c.visual,
                 position: 'relative',
-                borderBottom: '1px solid rgba(0,0,0,0.05)'
+                borderBottom: `1px solid ${c.divider}`
             }}>
                 {p.linkEmbedUrl ? (
                     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -194,7 +221,7 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
                             />
                         )}
                         {/* 提示文字：非編輯模式時提示雙擊播放 */}
-                        {!isEditing && (
+                        {!isEditing && !inInbox && (
                             <div style={{
                                 position: 'absolute', bottom: 8, left: '50%',
                                 transform: 'translateX(-50%)',
@@ -207,17 +234,20 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
                             </div>
                         )}
                     </div>
-                ) : p.image ? (
+                ) : cover ? (
                     <img
-                        src={p.image}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
-                        onError={(e) => (e.currentTarget.style.display = 'none')}
+                        src={cover}
+                        referrerPolicy="no-referrer"
+                        style={inInbox
+                            ? { display: 'block', width: '100%', maxHeight: 350, objectFit: 'contain', pointerEvents: 'none' }
+                            : { width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+                        onError={() => setBrokenCover(cover)}
                         alt="preview"
                     />
                 ) : (
                     <div style={{
                         width: '100%', height: '100%', display: 'flex', alignItems: 'center',
-                        justifyContent: 'center', background: '#f5f7fa'
+                        justifyContent: 'center', background: c.placeholder
                     }}>
                         <span style={{ fontSize: '32px' }}>🌐</span>
                     </div>
@@ -226,24 +256,26 @@ export const LinkContent = ({ editor, shape, isEditing, exitEdit, getEmbedData }
 
             {/* 下方資訊區域 */}
             <div style={{
-                flex: 1, padding: '14px 16px',
+                flex: 1, minHeight: 0, padding: inInbox ? '14px 16px' : '8px 16px',
                 display: 'flex', flexDirection: 'column',
-                justifyContent: 'center', gap: '6px',
+                justifyContent: 'center', gap: inInbox ? '6px' : '4px 32px',
+                // 白板卡高度固定：放不下的那一行（說明）換到右邊看不見的一欄，不會切一半
+                ...(!inInbox && { flexWrap: 'wrap', alignContent: 'flex-start', overflow: 'hidden' }),
             }}>
                 <div style={{
-                    fontSize: '11px', color: '#007aff', fontWeight: 800,
-                    letterSpacing: '1.2px', marginBottom: '2px', textTransform: 'uppercase'
+                    fontSize: inInbox ? '12px' : '11px', color: c.host, fontWeight: 800,
+                    letterSpacing: '1.2px', width: '100%', marginBottom: '2px', textTransform: 'uppercase'
                 }}>
                     {displayHost}
                 </div>
                 <div style={{
-                    fontWeight: '700', fontSize: '20px', color: '#1a1a1a', lineHeight: '1.25',
+                    fontWeight: '700', width: '100%', fontSize: '20px', color: c.title, lineHeight: '1.25',
                     display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden'
                 }}>
-                    {p.title || '雙擊編輯連結'}
+                    {p.title || (inInbox ? '沒有標題的連結' : '雙擊編輯連結')}
                 </div>
                 <div style={{
-                    fontSize: '15px', color: '#666', lineHeight: '1.5',
+                    width: '100%', fontSize: '15px', color: c.desc, lineHeight: '1.5',
                     display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden'
                 }}>
                     {p.description || p.url || ''}

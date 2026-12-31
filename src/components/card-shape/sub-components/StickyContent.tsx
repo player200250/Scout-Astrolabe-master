@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import { useIsDarkMode } from '@tldraw/editor'
 import { useEditor } from 'tldraw'
 import type { TLCardShape, StickyColor } from '../type/CardShape'
@@ -11,6 +11,12 @@ interface StickyContentProps {
     exitEdit: () => void
 }
 
+/** 字級由大到小：放得下就用大的，寫滿了才縮；最小 14（2026-12-31 以前固定用的大小） */
+const FONT_SIZES = [20, 18, 16, 14]
+const MIN_FONT = 14
+/** 上下留白各 20 */
+const PADDING_Y = 40
+
 function toStickyColor(color: string): StickyColor {
     return STICKY_COLOR_LIST.includes(color as StickyColor) ? (color as StickyColor) : 'yellow'
 }
@@ -20,6 +26,35 @@ export function StickyContent({ shape, isEditing, exitEdit }: StickyContentProps
     const isDark = useIsDarkMode()
     const p = shape.props
     const textareaRef = useRef<HTMLTextAreaElement>(null)
+    const rootRef = useRef<HTMLDivElement>(null)
+    const textRef = useRef<HTMLDivElement>(null)
+    const [fontSize, setFontSize] = useState(MIN_FONT)
+    const lineH = fontSize * 1.5
+
+    // 直接在畫面上逐級試，選放得下的最大字級
+    useLayoutEffect(() => {
+        const root = rootRef.current
+        if (!root) return
+        const fit = () => {
+            const el = isEditing ? textareaRef.current : textRef.current
+            if (!el || root.clientHeight === 0) return // 卡片在畫面外時 tldraw 會藏起來，量不到
+            const room = p.h - PADDING_Y
+            const { fontSize: oldSize, lineHeight: oldLine } = el.style
+            const best = FONT_SIZES.find(size => {
+                el.style.fontSize = `${size}px`
+                el.style.lineHeight = `${size * 1.5}px`
+                return el.scrollHeight <= room
+            }) ?? MIN_FONT
+            el.style.fontSize = oldSize
+            el.style.lineHeight = oldLine
+            setFontSize(best)
+        }
+        fit()
+        // 捲回畫面內（從藏起來變成看得見）時重量一次
+        const observer = new ResizeObserver(fit)
+        observer.observe(root)
+        return () => observer.disconnect()
+    }, [p.text, p.w, p.h, isEditing])
 
     const stickyColor = toStickyColor(p.color)
     const colorStyle = STICKY_COLORS[stickyColor]
@@ -44,7 +79,7 @@ export function StickyContent({ shape, isEditing, exitEdit }: StickyContentProps
     }
 
     return (
-        <div style={{
+        <div ref={rootRef} style={{
             width: '100%',
             height: '100%',
             position: 'relative',
@@ -66,47 +101,65 @@ export function StickyContent({ shape, isEditing, exitEdit }: StickyContentProps
                 pointerEvents: 'none',
             }} />
 
-            {isEditing ? (
-                <textarea
-                    ref={textareaRef}
-                    value={p.text || ''}
-                    onChange={handleChange}
-                    onKeyDown={handleKeyDown}
-                    onBlur={exitEdit}
-                    style={{
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        resize: 'none',
-                        border: 'none',
-                        outline: 'none',
-                        background: 'transparent',
-                        padding: '12px 12px 28px 12px',
-                        fontSize: 14,
-                        fontFamily: 'inherit',
-                        color: textColor,
-                        boxSizing: 'border-box',
-                        lineHeight: 1.5,
-                        overflowY: 'auto',
-                    }}
-                />
-            ) : (
-                <div style={{
-                    padding: '12px 12px 28px 12px',
-                    fontSize: 14,
-                    color: textColor,
-                    lineHeight: 1.5,
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    overflow: 'hidden',
+            {/* 上下左右置中；編輯和顯示共用同一個外框，雙擊進編輯時字才不會跳位 */}
+            <div
+                // 編輯中點到文字以外的留白：不要讓輸入框失去焦點而跳出編輯
+                onMouseDown={(e) => { if (isEditing && e.target !== textareaRef.current) e.preventDefault() }}
+                style={{
+                    padding: `${PADDING_Y / 2}px 12px`,
                     height: '100%',
                     boxSizing: 'border-box',
-                    userSelect: 'none',
-                }}>
-                    {p.text || ''}
-                </div>
-            )}
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    userSelect: isEditing ? undefined : 'none',
+                }}
+            >
+                {isEditing ? (
+                    <textarea
+                        ref={textareaRef}
+                        value={p.text || ''}
+                        onChange={handleChange}
+                        onKeyDown={handleKeyDown}
+                        onBlur={exitEdit}
+                        rows={1}
+                        style={{
+                            // 高度跟著字長高，才能垂直置中；超過卡片就捲動
+                            fieldSizing: 'content',
+                            width: '100%',
+                            maxHeight: '100%',
+                            resize: 'none',
+                            border: 'none',
+                            outline: 'none',
+                            background: 'transparent',
+                            padding: 0,
+                            fontSize,
+                            fontFamily: 'inherit',
+                            color: textColor,
+                            boxSizing: 'border-box',
+                            lineHeight: `${lineH}px`,
+                            textAlign: 'center',
+                            overflowY: 'auto',
+                        } as React.CSSProperties}
+                    />
+                ) : (
+                    // 高度取整行，最後一行才不會被切一半
+                    <div ref={textRef} className="sticky-text" style={{
+                        fontSize,
+                        color: textColor,
+                        lineHeight: `${lineH}px`,
+                        textAlign: 'center',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                        // 不要改用 CSS 的 round(down, …)：Electron 37 拖曳時整個畫面程序會當掉（2026-12-31 實測）
+                        maxHeight: Math.max(1, Math.floor((p.h - PADDING_Y) / lineH)) * lineH,
+                    }}>
+                        {p.text || ''}
+                    </div>
+                )}
+            </div>
         </div>
     )
 }

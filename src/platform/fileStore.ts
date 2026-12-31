@@ -6,6 +6,7 @@
 // 通用操作（deleteStoredFile）——imageStore.deleteImage 也委派到這裡＝單一真相來源。
 // web/PWA 無檔案系統：canAttachFile 回 false（UI 隱藏上傳入口）、開檔/刪檔 no-op、
 // 選檔回 null。比照 imageStore.ts / linkOpener.ts / linkPreview.ts。
+import type { InboxPickedFile } from '../electron-api'
 
 /** 選檔並複製進 userData/files/ 後回傳的 metadata（對應 electronAPI.selectAndCopyFile）。 */
 export interface FilePickResult {
@@ -27,9 +28,33 @@ export async function selectAndCopyFile(): Promise<FilePickResult | null> {
     return api.selectAndCopyFile()
 }
 
-/** 以系統預設程式開啟 userData/files/ 中的檔案（檔案卡雙擊）。無 API 時 no-op。 */
-export async function openStoredFile(storedName: string): Promise<void> {
-    await window.electronAPI?.openFile?.(storedName)
+/** 收件匣能不能「上傳檔案」（多選）：手機／網頁沒有這個功能時隱藏 */
+export function canPickInboxFiles(): boolean {
+    return typeof window !== 'undefined' && !!window.electronAPI?.selectFilesForInbox
+}
+
+/** 收件匣「上傳檔案」：可以一次選多個；取消或不支援回 []。圖片只回 bytes，由呼叫端走圖片存檔流程 */
+export async function selectFilesForInbox(): Promise<InboxPickedFile[]> {
+    const api = window.electronAPI
+    if (!api?.selectFilesForInbox) return []
+    return api.selectFilesForInbox()
+}
+
+/** 收件匣拖進來的一般檔案：存進 files 資料夾。不支援回 null */
+export async function saveDroppedFile(file: File): Promise<FilePickResult | null> {
+    const api = window.electronAPI
+    if (!api?.saveFileBytes) return null
+    return api.saveFileBytes(await file.arrayBuffer(), file.name)
+}
+
+/** 以系統預設程式開啟 userData/files/ 中的檔案（檔案卡雙擊）。回傳有沒有打開；沒有 API（手機）＝false */
+export async function openStoredFile(storedName: string): Promise<boolean> {
+    try {
+        return (await window.electronAPI?.openFile?.(storedName)) ?? false
+    } catch (err) {
+        console.error('fileStore.openStoredFile 失敗:', err)
+        return false
+    }
 }
 
 /** 刪除 userData/files/ 中的實體檔（圖片卡與檔案卡共用）。無 API 時 no-op。 */

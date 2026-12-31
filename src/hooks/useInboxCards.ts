@@ -7,7 +7,7 @@ import { getSnapshotStore, withUpdatedStore, toMutableSnapshot, toTLEditorSnapsh
 import { ensurePageScaffold, nextAppendX, gridLayout } from '../utils/snapshotCards'
 import { appendQuickCaptureCard } from '../utils/quickCaptureCard'
 import { emitAppEvent } from '../utils/appEvents'
-import { stageMeta } from '../utils/staging'
+import { stageMeta, UNSTAGE_META } from '../utils/staging'
 
 /** useInboxCards 需共用的核心 board state（由 useBoardManager 傳入） */
 export interface InboxCardsSharedState {
@@ -34,7 +34,14 @@ export function useInboxCards(state: InboxCardsSharedState) {
      * 否則在來源板按 Ctrl+Z 會把卡叫回來、目標板暫存區還有一份，變成兩張；在目標板按則會把卡弄丟。
      * （原本只有 MCP 的 move_card 清，手動「移到白板」沒清，就踩到上面那種兩份。）
      */
-    const handleMoveCardsToBoard = useCallback((shapeIds: string[], targetBoardId: string, sourceBoardId?: string): number => {
+    const handleMoveCardsToBoard = useCallback((
+        shapeIds: string[], targetBoardId: string, sourceBoardId?: string,
+        /**
+         * 來源板正開著時，editor 裡的那份 shape（收件匣新版用）。自動存檔有 500ms 延遲，
+         * 剛改完內容就按「移到白板」的話，boards 裡的 snapshot 還是舊的，用它會把剛打的字弄丟。
+         */
+        liveShapes?: Record<string, unknown>,
+    ): number => {
         // 來源板：指定則用指定的，否則預設收件匣（單卡委派與舊行為）
         const sourceBoard = sourceBoardId
             ? boards.find(b => b.id === sourceBoardId)
@@ -47,7 +54,8 @@ export function useInboxCards(state: InboxCardsSharedState) {
 
         // 只搬仍存在於來源板的 shape
         const moving = shapeIds.flatMap(id => {
-            const shape = srcStore[id]
+            // editor 裡剛建、還沒自動存檔的卡也算（snapshot 裡還沒有它）
+            const shape = (liveShapes?.[id] as typeof srcStore[string] | undefined) ?? srcStore[id]
             return shape ? [{ id, shape }] : []
         })
         if (moving.length === 0) return 0
@@ -80,7 +88,7 @@ export function useInboxCards(state: InboxCardsSharedState) {
         moving.forEach(({ id, shape }, i) => {
             const clone = structuredClone(shape)
             const meta = clone.meta as Record<string, unknown> | undefined
-            st[id] = { ...clone, parentId: pageId, x: positions[i].x, y: positions[i].y, meta: targetBoard.isInbox ? meta : stageMeta(meta, sourceBoard.name, now) }
+            st[id] = { ...clone, parentId: pageId, x: positions[i].x, y: positions[i].y, meta: targetBoard.isInbox ? { ...(meta ?? {}), ...UNSTAGE_META } : stageMeta(meta, sourceBoard.name, now) }
             stagedShapes.push(st[id])
         })
         const updatedTarget: BoardRecord = { ...targetBoard, snapshot: toTLEditorSnapshot(snap), updatedAt: Date.now() }
@@ -106,13 +114,14 @@ export function useInboxCards(state: InboxCardsSharedState) {
     )
 
     // 回傳新卡的 shapeId（MCP 的 add_to_inbox 要回給 Claude）；沒有收件匣回 null
-    const handleAddCardToInbox = useCallback((text: string): string | null => {
+    // source='claude'：MCP 的 add_to_inbox，記在 meta 讓收件匣能篩「Claude 放的」
+    const handleAddCardToInbox = useCallback((text: string, source?: 'claude'): string | null => {
         const inboxBoard = boards.find(b => b.isInbox)
         if (!inboxBoard) return null
 
         // 建卡本身抽到 utils/quickCaptureCard.ts，與手機 PWA 速記共用同一份實作
         const { snapshot, shapeId: newShapeId, x: slotX, y: slotY } =
-            appendQuickCaptureCard(inboxBoard.snapshot, text)
+            appendQuickCaptureCard(inboxBoard.snapshot, text, 'qc', undefined, 'grid', source ? { source } : undefined)
 
         const updated = { ...inboxBoard, snapshot, updatedAt: Date.now() }
         saveBoard(updated)
@@ -120,7 +129,8 @@ export function useInboxCards(state: InboxCardsSharedState) {
 
         // 事件帶存檔裡的那份文字（已轉成 HTML），editor 端建的卡才會跟 snapshot 一致
         const savedText = String(getSnapshotStore(snapshot)[newShapeId]?.props?.text ?? text)
-        emitAppEvent('quick-capture-card', { text: savedText, x: slotX, y: slotY, shapeId: newShapeId })
+        const savedMeta = getSnapshotStore(snapshot)[newShapeId]?.meta as Record<string, unknown> | undefined
+        emitAppEvent('quick-capture-card', { text: savedText, x: slotX, y: slotY, shapeId: newShapeId, meta: savedMeta })
         return newShapeId
     }, [boards, setBoards])
 

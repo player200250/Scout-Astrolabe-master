@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.send('open-external', url),
   getLinkPreview: (url) => ipcRenderer.invoke('get-link-preview', url),
   selectAndCopyFile: () => ipcRenderer.invoke('select-and-copy-file'),
+  // 收件匣（開發 5）：多選上傳、存拖進來的檔案
+  selectFilesForInbox: () => ipcRenderer.invoke('select-files-for-inbox'),
+  saveFileBytes: (bytes, originalName) => ipcRenderer.invoke('save-file-bytes', bytes, originalName),
   openFile: (storedName) => ipcRenderer.invoke('open-file', storedName),
   openImage: (storedName) => ipcRenderer.invoke('open-image', storedName),
   openImageBytes: (bytes, ext) => ipcRenderer.invoke('open-image-bytes', bytes, ext),

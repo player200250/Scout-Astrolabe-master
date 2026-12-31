@@ -36,7 +36,7 @@ function formatSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function FileContent({ shape }: { shape: TLCardShape }) {
+export function FileContent({ shape, inInbox = false }: { shape: TLCardShape; inInbox?: boolean }) {
     const isDark = useIsDarkMode()
     const p = shape.props
     const ext = p.fileExt ?? ''
@@ -55,14 +55,14 @@ export function FileContent({ shape }: { shape: TLCardShape }) {
             alignItems: 'center', justifyContent: 'center',
             background: cardBg,
             borderRadius: 12,
-            padding: '12px 10px',
+            padding: '8px 10px',
             boxSizing: 'border-box',
-            gap: 8,
+            gap: 6,
             userSelect: 'none',
         }}>
             {/* File type icon */}
             <div style={{
-                width: 60, height: 60, borderRadius: 12,
+                width: 48, height: 48, borderRadius: 12,
                 background: isDark ? `${cfg.bg}22` : cfg.bg,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 flexShrink: 0,
@@ -74,20 +74,20 @@ export function FileContent({ shape }: { shape: TLCardShape }) {
                     }}>{cfg.label}</span>
                 ) : (
                     // 圖示尺寸刻意超出 icons.tsx 的兩級階（sm/md）—— 這裡不是 chrome 圖示，
-                    // 是卡片的主視覺，佔的是 60×60 的方塊。用 transform 放大而非傳 size，
+                    // 是卡片的主視覺，佔的是 48×48 的方塊。用 transform 放大而非傳 size，
                     // 才不會在 registry 開第三級尺寸。
-                    <span style={{ color: cfg.color, display: 'flex', transform: 'scale(1.75)' }}>
+                    <span style={{ color: cfg.color, display: 'flex', transform: 'scale(1.5)' }}>
                         <Icon name={cfg.name} size="md" />
                     </span>
                 )}
             </div>
 
             {/* File name */}
-            <div style={{
-                fontSize: 12, fontWeight: 600,
+            <div title={fileName} style={{
+                fontSize: 15, fontWeight: 600, flexShrink: 0,
                 color: textPrim,
                 textAlign: 'center',
-                lineHeight: 1.4,
+                lineHeight: 1.35,
                 maxWidth: '100%',
                 overflow: 'hidden',
                 display: '-webkit-box',
@@ -101,7 +101,7 @@ export function FileContent({ shape }: { shape: TLCardShape }) {
             {/* File size */}
             {fileSize && (
                 <div style={{
-                    fontSize: 10, color: textMuted,
+                    fontSize: 13, color: textMuted,
                     background: T.bgHoverSoft,
                     padding: '2px 8px', borderRadius: 5,
                 }}>
@@ -109,14 +109,13 @@ export function FileContent({ shape }: { shape: TLCardShape }) {
                 </div>
             )}
 
-            {/* Double-click hint */}
-            <div style={{
-                fontSize: 10, color: textMuted,
-                marginTop: 2,
+            {/* Double-click hint（收件匣沒有雙擊，用下面的「打開檔案」按鈕） */}
+            {!inInbox && <div style={{
+                fontSize: 13, color: textMuted,
                 textAlign: 'center',
             }}>
                 雙擊開啟
-            </div>
+            </div>}
         </div>
     )
 }

@@ -10,6 +10,7 @@
 
 import type { BoardRecord } from '../db'
 import { getCardShapes } from './snapshot'
+import { inboxActiveCount } from './inboxModel'
 import { boardHasLiveTasks } from './todoScan'
 import { findJournalCard } from './journalCards'
 import { toDateStr } from './date'
@@ -119,7 +120,8 @@ export function buildDesktopSummary(boards: BoardRecord[], today: string, now: n
         recentBoards,
         // 所有 Journal 白板都找（Dashboard 只看第一塊，是已知的不一致）
         journal: { hasEntryToday: findJournalCard(boards, today) !== null },
-        inbox: { count: inboxBoard ? getCardShapes(inboxBoard.snapshot).length : 0 },
+        // 不含延後中、已轉成任務的（收件匣新版，開發 5）
+        inbox: { count: inboxBoard ? inboxActiveCount(inboxBoard.snapshot, today) : 0 },
     }
 }
 

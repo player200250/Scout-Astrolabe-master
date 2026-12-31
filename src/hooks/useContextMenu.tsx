@@ -556,7 +556,7 @@ export function useContextMenu({
                 // 拿 #FEF08A 這種淺黃畫線在面板上幾乎看不見。
                 const stickySubmenu: MenuItem[] = STICKY_COLOR_LIST.map(color => ({
                     icon: 'cardSticky',
-                    iconColor: STICKY_COLORS[color].darkBg,
+                    iconColor: STICKY_COLORS[color].icon ?? STICKY_COLORS[color].darkBg,
                     label: STICKY_COLORS[color].label,
                     action: () => createStickyCard?.(color, px, py),
                 }))
