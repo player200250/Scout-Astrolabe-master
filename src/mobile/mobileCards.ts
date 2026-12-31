@@ -15,6 +15,7 @@
 // 不能進 service worker**（SW 沒有 DOMParser）。速記的送出路徑刻意不碰這裡，
 // 就是為了讓 sw.ts 維持自足。測試檔因此要標 `@vitest-environment jsdom`。
 import { getCardShapes } from '../utils/snapshot'
+import { isPlainTextCard } from '../utils/snapshotPatch'
 import { stripHtml } from '../utils/stringUtils'
 import type { TLEditorSnapshot } from 'tldraw'
 
@@ -46,6 +47,8 @@ export interface MobileCard {
      * 要顯示多長是 UI 的事（`.card-body` 用 CSS line-clamp 收），不要退回這一層做。
      */
     body: string
+    /** 編輯框的原文：跟 title＋body 一樣是全文，但保留空行、照原本順序 */
+    editText: string
     /**
      * 內文帶有純文字表達不了的格式（標題、粗體、清單、連結…）。
      * 手機編輯存回去只剩 `<p>`，這些格式會消失 ⇒ UI 要在編輯前先講。
@@ -80,6 +83,22 @@ function htmlToLines(html: string): string[] {
         .split('\n')
         .map(l => stripHtml(l).trim())
         .filter(Boolean)
+}
+
+/** 空段落的記號（正文不會出現的字元） */
+const BLANK = '\uE000'
+
+/**
+ * 卡片 HTML → 編輯框裡的純文字，**空行要留著**：顯示時省略空行沒差，
+ * 但編輯框的字會整個存回去，少了空行就真的不見了。
+ */
+export function toEditText(html: string): string {
+    // 沒有標籤的舊資料本來就用 \n 分行
+    if (!/<[a-z/]/i.test(html)) return html.split('\n').map(l => stripHtml(l)).join('\n')
+    const marked = html
+        .replace(/<p\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, `\n${BLANK}\n`)
+        .replace(/<br\s*\/?>(?=\s*<br)/gi, `<br>\n${BLANK}\n`)
+    return htmlToLines(marked).map(l => (l === BLANK ? '' : l)).join('\n')
 }
 
 /**
@@ -130,7 +149,12 @@ export function toMobileCard(shape: {
         : 'unknown'
 
     const html = typeof p.text === 'string' ? p.text : ''
-    const { title, body } = splitCardText(html)
+    // 便利貼、標題卡是純文字：不能當 HTML 拆，不然內文的「<」會被當成標籤吃掉
+    const plain = isPlainTextCard(type)
+    const lines = html.split('\n').map(l => l.trim()).filter(Boolean)
+    const { title, body } = plain
+        ? { title: lines[0] ?? '', body: lines.slice(1).join('\n') }
+        : splitCardText(html)
 
     const todos: MobileTodo[] = Array.isArray(p.todos)
         ? (p.todos as { id?: string; text?: string; checked?: boolean; dueDate?: string | null }[])
@@ -156,7 +180,8 @@ export function toMobileCard(shape: {
         type,
         title: finalTitle,
         body,
-        hasFormatting: hasRichFormatting(html),
+        editText: plain ? html : toEditText(html),
+        hasFormatting: !plain && hasRichFormatting(html),
         todos,
         url: typeof p.url === 'string' ? p.url : null,
         fileName: typeof p.originalName === 'string' ? p.originalName : null,

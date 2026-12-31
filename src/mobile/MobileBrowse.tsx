@@ -126,10 +126,10 @@ function CardView({ card, edit }: { card: MobileCard; edit: CardEditHandlers }) 
     const [draft, setDraft] = useState('')
 
     const startEdit = () => {
-        // 編輯用的是「標題＋內文」還原成的純文字——手機上不做 HTML 編輯。
-        // ⚠️ `card.body` 必須是**全文**：這個字串按下儲存就會整個蓋回卡片，
+        // 編輯的是純文字——手機上不做 HTML 編輯。
+        // ⚠️ `card.editText` 必須是**全文**：這個字串按下儲存就會整個蓋回卡片，
         // 拿預覽字串來填等於幫使用者刪掉看不見的那一段（見 mobileCards.ts 的 NO_LIMIT）。
-        setDraft([card.title, card.body].filter(Boolean).join('\n'))
+        setDraft(card.editText)
         setEditing(true)
     }
 
@@ -158,7 +158,8 @@ function CardView({ card, edit }: { card: MobileCard; edit: CardEditHandlers }) 
                         <button
                             className="primary small"
                             disabled={edit.saving}
-                            onClick={() => { edit.onSaveText(card.id, draft); setEditing(false) }}
+                            // 沒改就不存：有格式的卡打開看看再按儲存，格式不該因此不見
+                            onClick={() => { if (draft !== card.editText) edit.onSaveText(card.id, draft); setEditing(false) }}
                         >{edit.saving ? '存檔中…' : '儲存'}</button>
                     </div>
                 </>

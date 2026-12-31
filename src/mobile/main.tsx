@@ -2,6 +2,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MobileApp } from './MobileApp'
+import { reloadIfOutdated } from './appUpdate'
 import { loadSyncConfig, saveSyncConfig, parseMobileConfigLink } from '../sync/syncConfig'
 import './mobile.css'
 
@@ -22,6 +23,11 @@ createRoot(document.getElementById('root')!).render(
 
 // Service worker：讓 App 加到主畫面後即使沒訊號也打得開。
 // 沒有它的話，離線時開啟只會看到瀏覽器的恐龍頁，outbox 裡的東西也就補不了。
+if (import.meta.env.PROD) {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void reloadIfOutdated()
+    })
+}
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(err => {

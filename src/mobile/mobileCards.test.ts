@@ -2,8 +2,9 @@
 // src/mobile/mobileCards.test.ts
 import { describe, it, expect } from 'vitest'
 import type { TLEditorSnapshot } from 'tldraw'
+import { getSnapshotStore } from '../utils/snapshot'
 import { toMobileCard, readBoardCards, splitCardText, summarizeCards, hasRichFormatting } from './mobileCards'
-import { plainTextToHtml } from '../utils/snapshotPatch'
+import { plainTextToHtml, setCardText } from '../utils/snapshotPatch'
 
 const card = (id: string, props: Record<string, unknown>, x = 0, y = 0) => ({ id, x, y, props })
 
@@ -123,8 +124,7 @@ describe('toMobileCard', () => {
 describe('編輯往返（顯示模型 → 草稿 → 存回）', () => {
     const roundTrip = (text: string) => {
         const c = toMobileCard(card('shape:j', { type: 'journal', text }))
-        const draft = [c.title, c.body].filter(Boolean).join('\n')   // MobileBrowse.startEdit
-        return plainTextToHtml(draft)                                 // 按下「儲存」寫回 props.text
+        return plainTextToHtml(c.editText)   // MobileBrowse 的草稿 → 按下「儲存」寫回 props.text
     }
 
     it('幾百字的日記存回去之後內容還在', () => {
@@ -141,6 +141,28 @@ describe('編輯往返（顯示模型 → 草稿 → 存回）', () => {
         expect(once).toBe('<p>標題</p><p>第一段</p><p>第二段</p><p>第三段</p>')
         expect(roundTrip(once)).toBe(once)
         expect(roundTrip(roundTrip(once))).toBe(once)
+    })
+
+    it('空行留著（2026-12-31：以前編輯一次空行全不見，又沒警告）', () => {
+        const html = '<p>一</p><p></p><p>二</p><p></p><p></p><p>三 &lt; 四</p>'
+        expect(roundTrip(html)).toBe(html)
+        expect(toMobileCard(card('shape:j', { type: 'text', text: '<p>a<br><br>b</p>' })).editText).toBe('a\n\nb')
+        expect(toMobileCard(card('shape:j', { type: 'text', text: '一\n\n二' })).editText).toBe('一\n\n二')
+    })
+
+    it('便利貼、標題卡是純文字：存回去不能多出 <p>，「<」也不能被吃掉', () => {
+        for (const [type, text] of [['sticky', '買牛奶\n\na <b 5\n  縮排'], ['heading', '進度 <v1>']]) {
+            const s = snap([card('shape:a', { type, text })])
+            const c = readBoardCards(s)[0]
+            expect(c.hasFormatting).toBe(false)
+            const saved = setCardText(s, 'shape:a', c.editText)
+            expect(getSnapshotStore(saved)['shape:a'].props!.text).toBe(text)
+        }
+    })
+
+    it('標題卡是單行，換行變空白', () => {
+        const s = snap([card('shape:a', { type: 'heading', text: 'x' })])
+        expect(getSnapshotStore(setCardText(s, 'shape:a', '一\n\n二'))['shape:a'].props!.text).toBe('一 二')
     })
 })
 

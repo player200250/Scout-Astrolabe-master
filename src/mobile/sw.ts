@@ -38,14 +38,14 @@ interface ServiceWorkerScope {
 
 declare const self: ServiceWorkerScope
 
-const CACHE = 'astrolabe-mobile-v2'
+const CACHE = 'astrolabe-mobile-v3'
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', event => {
     event.waitUntil(
         caches.open(CACHE)
             // 個別失敗不該讓整個安裝失敗（例如某個圖示暫時取不到）
-            .then(cache => Promise.allSettled(SHELL.map(url => cache.add(url))))
+            .then(cache => Promise.allSettled(SHELL.map(url => cache.add(new Request(url, { cache: 'reload' })))))
             .then(() => self.skipWaiting()),
     )
 })
@@ -66,11 +66,14 @@ self.addEventListener('fetch', event => {
     // 只處理自己網域的東西；Supabase 等外部請求完全放行
     // （同步結果被快取住會是災難）
     if (url.origin !== self.location.origin) return
+    // 檢查新版（appUpdate.ts）要問到伺服器，不能拿下面 cache-first 的舊檔回它
+    if (request.cache === 'no-store') return
 
-    // 導覽請求：network-first，拿不到就用快取的 index.html
+    // 導覽請求：network-first，拿不到就用快取的 index.html。
+    // no-cache：GitHub Pages 給 max-age=600，不加的話剛發的新版要等 10 分鐘才看得到
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request)
+            fetch(request, { cache: 'no-cache' })
                 .then(res => {
                     const copy = res.clone()
                     void caches.open(CACHE).then(c => c.put('./index.html', copy))

@@ -192,19 +192,30 @@ export function appendTodoItem(
     return next === snapshot ? null : { snapshot: next, todoId }
 }
 
+/** 這兩種卡的 `props.text` 是純文字，桌機照原樣顯示；其他文字類的卡是 HTML */
+export function isPlainTextCard(type: unknown): boolean {
+    return type === 'sticky' || type === 'heading'
+}
+
 /**
- * 換掉文字卡的內容。
+ * 換掉卡片的內容（文字卡、日記、便利貼、標題卡）。
  *
  * ⚠️ 傳進來的是**純文字**（手機上編輯的就是純文字），這裡包成 `<p>` 段落再存。
  * 直接把純文字塞進 `props.text` 的話，桌機那邊用 TipTap 讀它會把整段當成一行、
  * 換行全部消失——因為那個欄位的約定一直是 HTML。
+ * 便利貼與標題卡相反：包了 `<p>` 桌機就會把 `<p>` 顯示出來（2026-12-31 查到）。標題卡是單行。
  */
 export function setCardText(
     snapshot: TLEditorSnapshot,
     shapeId: string,
     plainText: string,
 ): TLEditorSnapshot {
-    return patchCardProps(snapshot, shapeId, props => ({ ...props, text: plainTextToHtml(plainText) }))
+    return patchCardProps(snapshot, shapeId, props => ({
+        ...props,
+        text: props.type === 'heading' ? plainText.replace(/\s*\n\s*/g, ' ').trim()
+            : isPlainTextCard(props.type) ? plainText
+            : plainTextToHtml(plainText),
+    }))
 }
 
 /**
