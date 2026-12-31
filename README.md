@@ -3,7 +3,7 @@
 受 Milanote 啟發的 Windows 桌面白板筆記應用：把想法丟進收件匣、在無限畫布上整理，再串到待辦、行事曆與復盤。
 使用 React + Electron + tldraw 建構，資料存在本機，不需帳號。
 
-![Version](https://img.shields.io/badge/version-1.16.1-blue)
+![Version](https://img.shields.io/badge/version-1.17.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-0078D6?logo=windows)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![CI](https://github.com/player200250/Scout-Astrolabe-master/actions/workflows/ci.yml/badge.svg)](https://github.com/player200250/Scout-Astrolabe-master/actions/workflows/ci.yml)
@@ -99,16 +99,19 @@
 
 ## 📸 截圖展示
 
-> 以下截圖拍攝於早期版本，介面與目前版本有差異。
+> 截圖為 v1.17.0，內容是示範資料。
 
-### 主要白板
-![主要白板](docs/screenshots/screenshot-1-whiteboard.png)
+### 白板
+![白板](docs/screenshots/board-light.png)
 
-### 暗色模式
-![暗色模式](docs/screenshots/screenshot-2-dark.png)
+### 深色模式
+![深色模式](docs/screenshots/board-dark.png)
 
-### 側邊欄與白板管理
-![側邊欄](docs/screenshots/screenshot-3-sidebar.png)
+### 收件匣
+![收件匣](docs/screenshots/inbox.png)
+
+### 任務中心
+![任務中心](docs/screenshots/tasks.png)
 
 ---
 
@@ -241,7 +244,7 @@ App 內按 `?` 或 `Ctrl+/` 可隨時查看。
 
 | 快捷鍵 | 功能 |
 |--------|------|
-| `Ctrl+Z` | 復原 |
+| `Ctrl+Z` | 復原（在卡片裡打字時，只退回剛打的字） |
 | `Ctrl+Shift+Z` 或 `Ctrl+Y` | 重做 |
 | `Ctrl+A` / `Ctrl+C` / `Ctrl+V` | 全選 / 複製 / 貼上 |
 | `Ctrl+D` | 複製選取的卡片 |
@@ -353,6 +356,7 @@ A: 側邊欄底部的「工具」（扳手圖示）→「使用導覽」。
 
 | 版本 | 重點 |
 |------|------|
+| 1.17 | Claude Code 看得到白板畫面與手寫字、打字中的 Ctrl+Z、日期標籤與紅字更清楚 |
 | 1.16 | 收件匣重新設計 |
 | 1.15 | 側邊欄精簡、任務中心依資料夾 |
 | 1.14 | 待辦暫緩 |
