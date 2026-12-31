@@ -8,6 +8,7 @@ import { blockCanvasPointerDown } from '../nativeInputGuards'
 import { isPastDue, isDueToday } from '../../../utils/dueStatus'
 import { getTodayStr } from '../../../utils/date'
 import { grownHeight, shrunkHeight } from '../../../utils/todoCardHeight'
+import { markUnsaved, registerPendingEdit } from '../../../utils/pendingEdits'
 import { isPausedTodo, clearPauseOnCheck } from '../../../utils/todoPause'
 
 // 常數定義
@@ -129,10 +130,12 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
     useAutoGrowHeight(editor, id, listRef, listContentRef)
     useShrinkAfterEdit(editor, id, isEditing, listRef, listContentRef)
 
-    // 高度交給 useAutoGrowHeight，這裡只改內容
-    const updateTodos = useCallback((newTodos: TodoItem[]) => {
-        editor.updateShape({ id, type: 'card', props: { todos: newTodos } })
+    // 高度交給 useAutoGrowHeight，這裡只改內容。改完馬上切換白板也要存得到 ⇒ markUnsaved
+    const save = useCallback((props: { todos: TodoItem[] } | { text: string }) => {
+        editor.updateShape({ id, type: 'card', props })
+        markUnsaved(editor.store)
     }, [editor, id])
+    const updateTodos = useCallback((todos: TodoItem[]) => save({ todos }), [save])
 
     // 一律從 editor 讀最新的：離開卡片時「存打到一半的新項目」和「存改過的文字」會接連發生，
     // 拿 render 當下那份 todos 來改，後面那次會把前面那次蓋掉
@@ -146,13 +149,15 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
 
     const newTextRef = useRef(newText)
     newTextRef.current = newText
-    const addTodo = useCallback(() => {
+    /** 有加成項目回 true */
+    const addTodo = useCallback((): boolean => {
         const trimmed = newTextRef.current.trim()
-        if (!trimmed || !editor.getShape(id)) return
+        if (!trimmed || !editor.getShape(id)) return false
         newTextRef.current = '' // 離開時可能連續呼叫兩次，別加成兩項
         const newTodo: TodoItem = { id: `todo_${Date.now()}`, text: trimmed, checked: false }
         updateTodos([...latestTodos(), newTodo])
         setNewText('')
+        return true
     }, [editor, id, latestTodos, updateTodos])
 
     const deleteTodo = useCallback((todoId: string) => {
@@ -163,17 +168,17 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
 
     const updateTodoText = useCallback((todoId: string, text: string) => {
         const updated = latestTodos().map(t => t.id === todoId ? { ...t, text } : t)
-        editor.updateShape({ id, type: 'card', props: { todos: updated } })
-    }, [editor, id, latestTodos])
+        updateTodos(updated)
+    }, [latestTodos, updateTodos])
 
     const updateTodoDueDate = useCallback((todoId: string, dueDate: string | undefined) => {
         const updated = latestTodos().map(t => t.id === todoId ? { ...t, dueDate: dueDate || null } : t)
-        editor.updateShape({ id, type: 'card', props: { todos: updated } })
-    }, [editor, id, latestTodos])
+        updateTodos(updated)
+    }, [latestTodos, updateTodos])
 
     const updateTitle = useCallback((text: string) => {
-        editor.updateShape({ id, type: 'card', props: { text } })
-    }, [editor, id])
+        save({ text })
+    }, [save])
 
     // 焦點離開**整張卡**才結束編輯。監聽掛在卡片根節點（tldraw 的 [data-shape-type]）的原生 focusout，
     // 不掛在清單容器的 React onBlur：狀態／優先級／標籤那條 CardPropsBar 是清單的兄弟節點（CardShapeUtil
@@ -196,7 +201,9 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
         return () => cardRoot.removeEventListener('focusout', onFocusOut as EventListener)
     }, [isEditing, editor, id, addTodo])
     // 按 Esc 離開、收件匣換到別張卡：沒有 focusout，靠這裡存
-    useEffect(() => { if (isEditing) return addTodo }, [isEditing, addTodo])
+    useEffect(() => { if (isEditing) return () => { addTodo() } }, [isEditing, addTodo])
+    // 切換白板、關閉視窗：存檔可能比上面的 cleanup 早，讓存檔那邊也叫得到（見 pendingEdits）
+    useEffect(() => { if (isEditing) return registerPendingEdit(editor.store, addTodo) }, [isEditing, editor, addTodo])
 
     return (
         <div
@@ -221,9 +228,9 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                     autoFocus
                     defaultValue={props.text}
                     onPointerDown={(e) => e.stopPropagation()}
-                    onBlur={(e) => {
-                        updateTitle(e.target.value)
-                    }}
+                    // 邊打邊存（同便利貼），不等 onBlur：點卡片外面時，上面的原生 focusout 會先結束編輯、
+                    // 輸入框被卸載，React 的 onBlur 根本不會跑，改的字就不見了（2026-12-31）
+                    onChange={(e) => updateTitle(e.target.value)}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') e.currentTarget.blur()
                         if (e.key === 'Escape') {
@@ -267,8 +274,9 @@ export const TodoContent = ({ shape, isEditing, exitEdit }: TodoContentProps) =>
                                         ref={autoSize}
                                         rows={1}
                                         defaultValue={t.text}
-                                        onInput={(e) => autoSize(e.currentTarget)}
-                                        onBlur={(e) => {
+                                        // 邊打邊存，理由同標題
+                                        onChange={(e) => {
+                                            autoSize(e.currentTarget)
                                             // 貼上的換行收成空白：待辦項目是一行字
                                             updateTodoText(t.id, e.target.value.replace(/\s*\n\s*/g, ' '))
                                         }}

@@ -3,7 +3,7 @@
 受 Milanote 啟發的 Windows 桌面白板筆記應用：把想法丟進收件匣、在無限畫布上整理，再串到待辦、行事曆與復盤。
 使用 React + Electron + tldraw 建構，資料存在本機，不需帳號。
 
-![Version](https://img.shields.io/badge/version-1.16.0-blue)
+![Version](https://img.shields.io/badge/version-1.16.1-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-0078D6?logo=windows)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![CI](https://github.com/player200250/Scout-Astrolabe-master/actions/workflows/ci.yml/badge.svg)](https://github.com/player200250/Scout-Astrolabe-master/actions/workflows/ci.yml)

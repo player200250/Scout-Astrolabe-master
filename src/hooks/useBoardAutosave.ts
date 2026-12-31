@@ -20,9 +20,12 @@
 //    視窗藏起來 rAF 不跑 ⇒ 背景裡（MCP、事件）對 editor 的改動，要等視窗再出現才會觸發存檔（12/14 實機量到）。
 //    平常沒事（視窗一出現就補存），但「藏著就結束 App／切板」會漏 ⇒ 看不見時的補存一律直接存，不看 dirty；
 //    視窗要藏起來那一刻也先把待存的寫掉。
+// 8. **切板、關閉、還原前，先把打到一半的輸入寫進 store**（utils/pendingEdits）。視窗只是藏起來時不做：
+//    使用者切去別的程式再回來，打到一半的新項目不該自己送出。
 import { useEffect, useRef } from 'react'
 import type { TLEditorSnapshot } from 'tldraw'
 import { onAppEvent } from '../utils/appEvents'
+import { commitPendingEdits } from '../utils/pendingEdits'
 
 export const AUTOSAVE_DEBOUNCE_MS = 500
 export const THUMBNAIL_TIMEOUT_MS = 3000
@@ -112,24 +115,30 @@ export function useBoardAutosave({ store, boardId, getSnapshot, onSave, getThumb
             commit(snapshot, undefined)
         }
 
+        /** 真的要離開這塊板：連打到一半的輸入一起存（規則 8） */
+        const flushAll = () => {
+            if (commitPendingEdits(store)) dirty = true
+            flush()
+        }
+
         const offStore = store.listen(() => {
             dirty = true
             if (timer) clearTimeout(timer)
             timer = setTimeout(() => { void runDebounced() }, AUTOSAVE_DEBOUNCE_MS)
         }, { scope: 'document' })
 
-        const offFlushEvent = onAppEvent('flush-pending-board-save', () => flush())
+        const offFlushEvent = onAppEvent('flush-pending-board-save', () => flushAll())
         // 關閉視窗／重新載入：盡力而為（IndexedDB 寫入在頁面卸載時不保證完成）
-        window.addEventListener('pagehide', flush)
+        window.addEventListener('pagehide', flushAll)
         const onVisibility = () => { if (document.visibilityState === 'hidden' && dirty) flush() }
         document.addEventListener('visibilitychange', onVisibility)
 
         return () => {
             offStore()
             offFlushEvent()
-            window.removeEventListener('pagehide', flush)
+            window.removeEventListener('pagehide', flushAll)
             document.removeEventListener('visibilitychange', onVisibility)
-            flush()
+            flushAll()
         }
     }, [store])
 }
