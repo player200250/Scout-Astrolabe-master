@@ -3,6 +3,7 @@
 
 import { useEffect } from 'react'
 import type { Editor } from 'tldraw'
+import { stepHistory } from '../utils/boardHistory'
 import { zoomStep } from '../utils/boardZoom'
 
 export interface HotkeyActions {
@@ -24,6 +25,16 @@ export interface HotkeyActions {
 const isMac = typeof navigator !== 'undefined' && /Macintosh|MacIntel|MacPPC|Mac68K/.test(navigator.userAgent)
 const mod = (e: KeyboardEvent) => isMac ? e.metaKey : e.ctrlKey
 
+/** 這些 input 不是用來打字的，焦點停在上面時 Ctrl+Z 照樣復原白板 */
+const NON_TEXT_INPUTS = ['checkbox', 'radio', 'button', 'submit', 'color', 'range', 'file', 'date', 'time']
+
+/** 正在打字（輸入框、文字框、文字卡編輯器） */
+function isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null
+    if (el?.tagName === 'INPUT') return !NON_TEXT_INPUTS.includes((el as HTMLInputElement).type)
+    return el?.tagName === 'TEXTAREA' || !!el?.isContentEditable
+}
+
 export function useHotkeys(editor: Editor | null, actions: HotkeyActions) {
     useEffect(() => {
         if (!editor) return
@@ -35,14 +46,19 @@ export function useHotkeys(editor: Editor | null, actions: HotkeyActions) {
             // Cmd 系列（input 也要生效）
             if (mod(e)) {
                 switch (e.key) {
+                    // 打字中：交給輸入框自己復原。以前一律復原白板 ⇒ 剛打的字整段不見、還跳出編輯
+                    // 大寫 Z：按著 Shift 或開著 Caps Lock 時 e.key 是大寫
                     case 'z':
+                    case 'Z':
+                        if (isTyping(e.target)) return
                         e.preventDefault()
-                        if (e.shiftKey) editor.redo()
-                        else editor.undo()
+                        stepHistory(editor, e.shiftKey ? 'redo' : 'undo')
                         return
                     case 'y':
+                    case 'Y':
+                        if (isTyping(e.target)) return
                         e.preventDefault()
-                        editor.redo()
+                        stepHistory(editor, 'redo')
                         return
                     case 'a':
                         if (!isInput) {
